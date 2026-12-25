@@ -61,7 +61,7 @@ docker exec $(docker ps -qf name=finanzas-db | head -n1) pg_dump -U finanzas fin
 ## Interfaz
 
 La interfaz vive en `frontend/src`. Vue Router usa rutas con hash y carga cada vista bajo demanda.
-Pinia comparte las cuentas y el editor. Los estilos adaptan los mismos componentes a móvil y escritorio.
+Pinia separa sesión, cuentas, movimientos, categorías, borradores, sincronización, configuración e interfaz. El store de finanzas coordina las actualizaciones entre vistas. Los estilos adaptan los mismos componentes a móvil y escritorio.
 El botón de `components/ui` procede del registro de [shadcn-vue](https://www.shadcn-vue.com/).
 Los iconos son de Lucide.
 
@@ -77,6 +77,11 @@ Activa la copia en un dispositivo privado con una clave local de al menos 12 car
 Cada usuario tiene una copia cifrada en IndexedDB. Se desbloquea al abrir la aplicación.
 La clave local no se envía al servidor. Cerrar sesión bloquea la copia sin eliminarla.
 Puedes eliminarla desde el perfil después de sincronizar.
+
+Con la copia activa, el último borrador de cuenta o movimiento se cifra en el dispositivo.
+Al desbloquear la copia, la app vuelve a abrir el editor si había cambios sin guardar.
+Guardar o cerrar el editor con la X elimina ese borrador. Los borradores no se sincronizan
+entre dispositivos. Sin copia local, el borrador solo se mantiene en memoria.
 
 Puedes consultar el resumen y la actividad, gestionar cuentas y categorías y registrar
 movimientos y ajustes. Los archivos CSV y la administración de usuarios necesitan conexión.

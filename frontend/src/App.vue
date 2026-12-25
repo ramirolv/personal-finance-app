@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, defineAsyncComponent, onErrorCaptured } from 'vue';
+import { watch, toRef, defineAsyncComponent, onErrorCaptured } from 'vue';
 import {
   LoaderCircle,
   UserRound,
@@ -10,191 +10,41 @@ import {
   Files,
   LogOut,
 } from '@lucide/vue';
-import { useFinance } from './stores/finance';
-import { copies, type Identity } from './services/vault';
-import { api, ApiError, local, activate, closeVault, sync } from './services/api';
+import { storeToRefs } from 'pinia';
+import { useAuth } from './stores/auth';
+import { useDrafts } from './stores/drafts';
+import { useUi } from './stores/ui';
+import { useSync } from './stores/sync';
+import { ApiError } from './services/api';
 import { Button } from './components/ui';
+
+const auth = useAuth(),
+  drafts = useDrafts(),
+  ui = useUi();
+const { me, phase, setup, pending, error, available, selected, verified } = storeToRefs(auth);
+const { profile, confirmDiscard } = storeToRefs(ui);
+const { local, sync } = useSync();
+const offline = toRef(local, 'offline');
+const { unlock, start, logoutSafe } = auth;
 const Profile = defineAsyncComponent(() => import('./components/Profile.vue'));
-const profile = ref(false);
-const me = ref<Identity>();
+
 const Editor = defineAsyncComponent(() => import('./components/Editor.vue'));
-const store = useFinance();
+
 const links = [
   ['/', 'Resumen', House],
   ['/movimientos', 'Actividad', ArrowLeftRight],
   ['/cuentas', 'Cuentas', Wallet],
   ['/archivos', 'Archivos', Files],
 ] as const;
-const setup = ref<{ pending: boolean; requiresCode: boolean }>();
-const phase = ref<'checking' | 'access' | 'ready' | 'unlock' | 'unavailable'>('checking');
-let revision = 0;
-const available = ref<string[]>([]),
-  selected = ref(''),
-  confirmDiscard = ref(false);
-let verified: Identity | undefined;
-async function unlock(event: Event) {
-  const attempt = ++revision;
-  pending.value = true;
-  error.value = '';
-  try {
-    const form = event.target as HTMLFormElement;
-    const identity = await activate(selected.value, String(new FormData(form).get('key')));
-    if (attempt !== revision) return;
-    form.reset();
-    await enter(verified ?? identity, attempt);
-    if (attempt === revision) void sync();
-  } catch (e) {
-    error.value = (e as Error).message;
-  } finally {
-    if (attempt === revision) pending.value = false;
-  }
-}
-async function enter(identity: Identity, attempt: number) {
-  await store.load();
-  if (attempt !== revision) return;
-  me.value = identity;
-  phase.value = 'ready';
-}
-window.addEventListener('ledger-refresh', async () => {
-  const attempt = revision;
-  if (phase.value !== 'ready') return;
-  await store.load();
-  if (attempt === revision) store.revision++;
-});
-
-const pending = ref(true),
-  error = ref(''),
-  offline = ref(!navigator.onLine);
-const channel = 'BroadcastChannel' in window ? new BroadcastChannel('finanzas-session') : null;
-watch(
-  () => local.conflict,
-  () => (confirmDiscard.value = false),
-);
-async function logoutSafe() {
-  if (offline.value && local.active) {
-    selected.value = me.value!.id;
-    available.value = [selected.value];
-    lock();
-    phase.value = 'unlock';
-    error.value = 'Copia bloqueada. Para cerrar la sesión del servidor, vuelve a conectarte.';
-    return;
-  }
-  try {
-    await logout();
-  } catch {
-    error.value = store.notice = 'No se pudo cerrar la sesión. Reintenta con conexión.';
-  }
-}
-function lock() {
-  revision++;
-  closeVault();
-  verified = undefined;
-  confirmDiscard.value = false;
-  pending.value = false;
-  phase.value = 'access';
-  setup.value = { pending: false, requiresCode: false };
-  profile.value = false;
-  me.value = undefined;
-  store.$reset();
-  error.value = '';
-}
-if (channel)
-  channel.onmessage = () => {
-    lock();
-    if (setup.value) setup.value.pending = false;
-  };
-window.addEventListener('expired', lock);
-window.addEventListener('pageshow', (e) => {
-  if (e.persisted) location.reload();
-});
-window.addEventListener('offline', () => (offline.value = true));
-window.addEventListener('online', () => {
-  offline.value = false;
-  if (phase.value === 'unavailable') void start();
-});
-async function start(event?: Event) {
-  const attempt = ++revision;
-  pending.value = true;
-  error.value = '';
-  if (!event) phase.value = 'checking';
-  try {
-    available.value = await copies().catch(() => []);
-    if (attempt !== revision) return;
-    if (!event && !navigator.onLine && available.value.length) {
-      verified = undefined;
-      selected.value = available.value[0];
-      phase.value = 'unlock';
-      return;
-    }
-    if (event) {
-      const form = event.target as HTMLFormElement;
-      const data = new FormData(form);
-      const credentials = { username: data.get('username'), password: data.get('password') };
-      if (setup.value?.pending) {
-        if (credentials.password !== data.get('confirm')) {
-          error.value = 'Las contraseñas no coinciden.';
-          return;
-        }
-        await api('/auth/setup', 'POST', { ...credentials, code: data.get('code') ?? undefined });
-        setup.value.pending = false;
-      }
-      await api('/auth/login', 'POST', credentials);
-      if (attempt !== revision) return;
-      channel?.postMessage('login');
-      form.reset();
-      phase.value = 'checking';
-    }
-    let identity;
-    try {
-      identity = await api<Identity>('/auth/me');
-    } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401)) {
-        if (attempt !== revision) return;
-        if (!available.value.length || event || (e instanceof ApiError && e.status < 500)) throw e;
-        verified = undefined;
-        selected.value = available.value[0];
-        phase.value = 'unlock';
-        return;
-      }
-      const status = await api<{ pending: boolean; requiresCode: boolean }>('/auth/setup');
-      if (attempt !== revision) return;
-      setup.value = status;
-      phase.value = 'access';
-      if (event)
-        error.value = 'No se pudo mantener la sesión. Comprueba las cookies y la conexión HTTPS.';
-      return;
-    }
-    if (attempt !== revision) return;
-    if (available.value.includes(identity.id)) {
-      selected.value = identity.id;
-      verified = identity;
-      phase.value = 'unlock';
-      return;
-    }
-    await enter(identity, attempt);
-  } catch (e) {
-    if (attempt !== revision) return;
-    if (e instanceof ApiError && e.status === 409 && setup.value) setup.value.pending = false;
-    if (phase.value === 'checking') phase.value = 'unavailable';
-    error.value = e instanceof ApiError ? e.message : 'No se pudo conectar. Inténtalo de nuevo.';
-  } finally {
-    if (attempt === revision) pending.value = false;
-  }
-}
-async function logout() {
-  await api('/auth/logout', 'POST');
-  channel?.postMessage('logout');
-  lock();
-}
 onErrorCaptured((e) => {
-  store.notice = e instanceof ApiError ? e.message : 'No se pudo completar la operación.';
+  ui.notice = e instanceof ApiError ? e.message : 'No se pudo completar la operación.';
   return false;
 });
 watch(
-  () => store.notice,
+  () => ui.notice,
   (msg, _, cleanup) => {
     if (msg) {
-      const timer = setTimeout(() => (store.notice = ''), 4000);
+      const timer = setTimeout(() => (ui.notice = ''), 4000);
       cleanup(() => clearTimeout(timer));
     }
   },
@@ -241,12 +91,7 @@ void start();
       /></label>
       <p v-if="error" role="alert">{{ error }}</p>
       <Button type="submit" :disabled="pending">{{ pending ? 'Abriendo…' : 'Desbloquear' }}</Button>
-      <button
-        v-if="verified"
-        type="button"
-        :disabled="pending"
-        @click="enter(verified, revision).catch(() => (error = 'No se pudo conectar.'))"
-      >
+      <button v-if="verified" type="button" :disabled="pending" @click="auth.onlineOnly()">
         Usar solo el servidor sin sincronizar la copia
       </button>
       <button type="button" v-if="verified" :disabled="pending" @click="logoutSafe">
@@ -333,7 +178,7 @@ void start();
         <RouterLink v-for="[to, text, icon] in links" :key="to" :to="to"
           ><component :is="icon" />{{ text }}</RouterLink
         >
-        <button class="add" aria-label="Nuevo movimiento" @click="store.movement()">
+        <button class="add" aria-label="Nuevo movimiento" @click="drafts.movement()">
           <Plus /><span class="hidden md:inline">Movimiento</span>
         </button>
       </nav>
@@ -351,15 +196,7 @@ void start();
         }}</span>
       </button>
     </header>
-    <Profile
-      v-if="profile && me"
-      :me="me"
-      @close="profile = false"
-      @expired="
-        channel?.postMessage('logout');
-        lock();
-      "
-    />
+    <Profile v-if="profile && me" :me="me" @close="profile = false" @expired="auth.expired()" />
     <main>
       <section
         v-if="local.active && (offline || local.count || local.issue || local.syncing)"
@@ -407,7 +244,7 @@ void start();
       </p>
       <RouterView v-else />
     </main>
-    <Editor v-if="store.editor" :editor="store.editor" />
-    <p role="status" class="toast" v-if="store.notice && !store.editor">{{ store.notice }}</p>
+    <Editor v-if="drafts.editor" :editor="drafts.editor" />
+    <p role="status" class="toast" v-if="ui.notice && !drafts.editor">{{ ui.notice }}</p>
   </div>
 </template>

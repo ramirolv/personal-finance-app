@@ -1,3 +1,4 @@
+import type { Draft } from '../stores/drafts';
 import type { Ledger, Change } from './ledger';
 export interface Identity {
   id: string;
@@ -10,6 +11,8 @@ export interface Copy {
   queue: Change[];
 }
 interface RecordData {
+  draft?: { iv: Uint8Array<ArrayBuffer>; bytes: ArrayBuffer };
+
   version: string;
   salt: Uint8Array<ArrayBuffer>;
   iv: Uint8Array<ArrayBuffer>;
@@ -72,7 +75,49 @@ export async function openVault(id: string, password: string, initial?: Copy) {
       throw Error('Clave incorrecta o copia dañada.');
     }
   } else data = initial!;
-  async function commit(next: Copy | null) {
+  // El borrador tiene su propio cifrado para no reescribir el historial al teclear.
+  const draftParams = (iv: Uint8Array<ArrayBuffer>) => ({
+    ...params(iv),
+    additionalData: encoder.encode(id + '/draft'),
+  });
+  let draft: Draft | null = null;
+  if (saved?.draft) {
+    const clear = await crypto.subtle.decrypt(draftParams(saved.draft.iv), key, saved.draft.bytes);
+    draft = JSON.parse(new TextDecoder().decode(clear));
+  }
+  let writes = Promise.resolve();
+  function writeDraft(value: Draft | null) {
+    const json = JSON.stringify(value);
+    writes = writes
+      .catch(() => {})
+      .then(async () => {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = value
+          ? { iv, bytes: await crypto.subtle.encrypt(draftParams(iv), key, encoder.encode(json)) }
+          : undefined;
+        const db = await database();
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction('copies', 'readwrite');
+          const store = tx.objectStore('copies');
+          const req = store.get(id);
+          req.onsuccess = () => {
+            if (!req.result || req.result.version !== version) {
+              tx.abort();
+              return;
+            }
+            store.put({ ...req.result, draft: encrypted }, id);
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(Error('Borrador no guardado'));
+          db.close();
+        });
+        draft = JSON.parse(json);
+      });
+    return writes;
+  }
+  async function commit(next: Copy | null, clearDraft = false) {
+    if (clearDraft) await writes.catch(() => {});
+
     const expected = version;
     const nextVersion = crypto.randomUUID();
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -88,7 +133,17 @@ export async function openVault(id: string, password: string, initial?: Copy) {
           tx.abort();
           return;
         }
-        if (next) store.put({ version: nextVersion, iv, salt, bytes }, id);
+        if (next)
+          store.put(
+            {
+              version: nextVersion,
+              iv,
+              salt,
+              bytes,
+              draft: clearDraft ? undefined : req.result?.draft,
+            },
+            id,
+          );
         else store.delete(id);
       };
       tx.oncomplete = () => resolve();
@@ -98,6 +153,7 @@ export async function openVault(id: string, password: string, initial?: Copy) {
         );
       db.close();
     });
+    if (clearDraft) draft = null;
     version = nextVersion;
     if (next) data = next;
   }
@@ -107,5 +163,7 @@ export async function openVault(id: string, password: string, initial?: Copy) {
       return data;
     },
     commit,
+    writeDraft,
+    readDraft: () => draft,
   };
 }

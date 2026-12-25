@@ -1,13 +1,18 @@
 <script setup lang="ts">
+import { useDrafts } from '../stores/drafts';
+import { useSettings } from '../stores/settings';
 import PickField from '../components/PickField.vue';
 import { computed, ref, watch } from 'vue';
 import { ArrowDownLeft, ArrowUpRight, Wallet } from '@lucide/vue';
 import { useFinance } from '../stores/finance';
 import { api } from '../services/api';
 import { money, today, type Account, type Summary } from '../types';
+
+const drafts = useDrafts();
+const preferences = useSettings();
 const store = useFinance();
 const month = ref(today().slice(0, 7)),
-  currency = ref(store.settings!.currency),
+  currency = ref(preferences.settings!.currency),
   accounts = ref<Account[]>([]),
   cutoff = ref(''),
   summaries = ref<Summary[]>([]),
@@ -33,7 +38,7 @@ watch(
       cutoff.value = date;
       summaries.value = currencies;
       if (!currencies.some((c) => c.currency === currency.value))
-        currency.value = currencies[0]?.currency ?? store.settings!.currency;
+        currency.value = currencies[0]?.currency ?? preferences.settings!.currency;
     } catch {
       if (active) error.value = 'No se pudo cargar el resumen.';
     } finally {
@@ -151,7 +156,7 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
     </template>
     <div v-else class="panel grid gap-4">
       <h2>Empieza con tu primera cuenta</h2>
-      <button class="add" @click="store.editor = { kind: 'account' }">Crear cuenta</button>
+      <button class="add" @click="drafts.account()">Crear cuenta</button>
     </div>
   </section>
 </template>

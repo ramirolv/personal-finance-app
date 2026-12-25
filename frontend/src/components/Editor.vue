@@ -1,44 +1,50 @@
 <script setup lang="ts">
 import PickField from '../components/PickField.vue';
-import { ref, computed, onMounted, watch } from 'vue';
+import { useEditor } from '../composables/useEditor';
+import { ref, onMounted } from 'vue';
 import CategoryPicker from './CategoryPicker.vue';
 import { X } from '@lucide/vue';
 import { Button } from './ui';
 import { useFinance } from '../stores/finance';
-import { types, kinds, today } from '../types';
-import { api } from '../services/api';
+import { types, kinds } from '../types';
+import { useDrafts, type Draft } from '../stores/drafts';
+import { useUi } from '../stores/ui';
+import { useSettings } from '../stores/settings';
+import { useAccounts } from '../stores/accounts';
+import { useTransactions } from '../stores/transactions';
+const drafts = useDrafts(),
+  ui = useUi(),
+  accounts = useAccounts(),
+  settings = useSettings(),
+  transactions = useTransactions();
+
 const store = useFinance();
-const { editor } = defineProps<{ editor: NonNullable<typeof store.editor> }>();
-const account = editor.kind === 'account' ? editor.item : undefined;
-const balance = ref(account?.balance ?? '0');
-const adjusting = computed(() => account && Number(balance.value) !== Number(account.balance));
-const tx = editor.kind === 'tx' ? editor.item : undefined;
+const { editor } = defineProps<{ editor: Draft }>();
+const {
+  balance,
+  accountName,
+  reason,
+  amount,
+  description,
+  categoryIds,
+  type,
+  from,
+  to,
+  received,
+  accountType,
+  currency,
+  date,
+  account,
+  tx,
+  adjusting,
+  transfer,
+  pair,
+  accountLabels,
+  fx,
+} = useEditor(editor);
 const dialog = ref<HTMLDialogElement>(),
   busy = ref(false),
   error = ref('');
-const options = store.accounts.filter(
-  (a) => !a.archived || a.id === tx?.accountId || a.id === tx?.destinationAccountId,
-);
-const type = ref(tx?.type ?? 'expense'),
-  from = ref(tx?.accountId ?? options[0]?.id),
-  to = ref(tx?.destinationAccountId ?? '');
-const accountType = ref(account?.type ?? 'bank');
-const currency = ref(account?.currency ?? store.settings!.currency);
-const date = ref(tx?.date ?? today());
-const accountLabels = computed(() =>
-  Object.fromEntries(options.map((a) => [a.id, a.name + ' · ' + a.currency])),
-);
-watch(from, (id) => {
-  if (id === to.value) to.value = '';
-});
-const transfer = computed(() => type.value === 'transfer');
-const fx = computed(
-  () =>
-    transfer.value &&
-    !!to.value &&
-    options.find((a) => a.id === from.value)?.currency !==
-      options.find((a) => a.id === to.value)?.currency,
-);
 onMounted(() => dialog.value?.showModal());
 async function save(event: Event) {
   if (busy.value) return;
@@ -51,13 +57,11 @@ async function save(event: Event) {
   const data = Object.fromEntries(new FormData(event.target as HTMLFormElement));
   if (account && !adjusting.value) delete data.balance;
   try {
-    if (editor.kind === 'account')
-      await api(
-        '/api/accounts' + (account ? '/' + account.id : ''),
-        account ? 'PATCH' : 'POST',
-        data,
-      );
-    else await api('/api/transactions' + (tx ? '/' + tx.id : ''), tx ? 'PUT' : 'POST', data);
+    drafts.flush();
+    if (editor.kind === 'account') await accounts.save(data, account?.id, true);
+    else await transactions.save(data, tx?.id, true);
+    if (drafts.editor !== editor) return;
+    drafts.reset();
     await store.changed(editor.kind === 'account' ? 'Cuenta guardada' : 'Movimiento guardado');
   } catch (e) {
     error.value = (e as Error).message;
@@ -67,11 +71,7 @@ async function save(event: Event) {
 }
 </script>
 <template>
-  <dialog
-    ref="dialog"
-    aria-labelledby="editor-title"
-    @cancel.prevent="!busy && (store.editor = null)"
-  >
+  <dialog ref="dialog" aria-labelledby="editor-title" @cancel.prevent="!busy && drafts.discard()">
     <div class="flex items-center justify-between">
       <h2 id="editor-title">
         {{
@@ -84,13 +84,13 @@ async function save(event: Event) {
               : 'Nuevo movimiento'
         }}
       </h2>
-      <button aria-label="Cerrar" :disabled="busy" @click="store.editor = null"><X /></button>
+      <button aria-label="Cerrar" :disabled="busy" @click="drafts.discard()"><X /></button>
     </div>
-    <p v-if="store.notice" role="status">{{ store.notice }}</p>
+    <p v-if="ui.notice" role="status">{{ ui.notice }}</p>
     <form v-validate class="grid gap-4 mt-4" @submit.prevent="save">
       <template v-if="editor.kind === 'account'">
         <label
-          >Nombre<input name="name" :value="account?.name" maxlength="80" required autofocus
+          >Nombre<input name="name" v-model="accountName" maxlength="80" required autofocus
         /></label>
         <PickField label="Tipo" name="type" v-model="accountType" :options="kinds" />
         <PickField
@@ -98,7 +98,7 @@ async function save(event: Event) {
           name="currency"
           v-model="currency"
           :disabled="!!account"
-          :options="Object.fromEntries(store.settings!.currencies.map((c) => [c, c]))"
+          :options="Object.fromEntries(settings.settings!.currencies.map((c) => [c, c]))"
         />
         <label
           >{{ account ? 'Saldo actual' : 'Saldo inicial'
@@ -112,7 +112,9 @@ async function save(event: Event) {
         /></label>
         <template v-if="account && adjusting">
           <input type="hidden" name="expectedBalance" :value="account.balance" />
-          <label>Motivo del ajuste<input name="reason" maxlength="250" required /></label>
+          <label
+            >Motivo del ajuste<input name="reason" v-model="reason" maxlength="250" required
+          /></label>
           <small>Se registrará el cambio en Ajustes. No afectará a tus ingresos ni gastos.</small>
         </template>
       </template>
@@ -121,7 +123,7 @@ async function save(event: Event) {
           >Monto<input
             class="amount"
             name="amount"
-            :value="tx?.amount"
+            v-model="amount"
             type="number"
             inputmode="decimal"
             min="0.01"
@@ -145,7 +147,7 @@ async function save(event: Event) {
         <label v-if="fx"
           >Monto recibido<input
             name="destinationAmount"
-            :value="tx?.destinationAmount"
+            v-model="received[pair]"
             type="number"
             min="0.01"
             step="0.01"
@@ -155,11 +157,9 @@ async function save(event: Event) {
           v-if="type !== 'transfer'"
           :key="type"
           :kind="type"
-          :initial="type === tx?.type ? tx.categoryId : null"
+          v-model="categoryIds[type]"
         />
-        <label
-          >Descripción<input name="description" :value="tx?.description ?? ''" maxlength="250"
-        /></label>
+        <label>Descripción<input name="description" v-model="description" maxlength="250" /></label>
       </template>
       <p v-if="error" role="alert">{{ error }}</p>
       <Button type="submit" :disabled="busy">{{ busy ? 'Guardando…' : 'Guardar' }}</Button>

@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { X } from '@lucide/vue';
-import { api, activate, disable, local } from '../services/api';
+import { api } from '../services/http';
+import { useAuth } from '../stores/auth';
+import { useSync } from '../stores/sync';
+
+const auth = useAuth();
+const { activate, disable, local } = useSync();
 interface User {
   id: string;
   username: string;
@@ -31,7 +36,7 @@ async function list() {
 }
 onMounted(() => {
   dialog.value?.showModal();
-  if (navigator.onLine && props.me.role === 'admin') void perform(list);
+  if (navigator.onLine && auth.isAdmin) void perform(list);
 });
 function enable(event: Event) {
   const form = event.target as HTMLFormElement;
@@ -40,7 +45,6 @@ function enable(event: Event) {
     if (values.get('key') !== values.get('repeat')) throw Error('Las claves no coinciden.');
     await activate(props.me.id, String(values.get('key')), props.me);
     form.reset();
-    window.dispatchEvent(new Event('ledger-refresh'));
   });
 }
 function submit(event: Event, create: boolean) {
@@ -69,7 +73,7 @@ function toggle(user: User) {
       <h2 id="profile-title">{{ me.username }}</h2>
       <button aria-label="Cerrar" @click="dialog?.close()"><X /></button>
     </div>
-    <small>{{ me.role === 'admin' ? 'Administrador' : 'Usuario' }}</small>
+    <small>{{ auth.isAdmin ? 'Administrador' : 'Usuario' }}</small>
     <p v-if="error" role="alert">{{ error }}</p>
     <details class="mt-4">
       <summary>Uso sin conexión</summary>
@@ -135,7 +139,7 @@ function toggle(user: User) {
         ><button class="add" :disabled="busy">Cambiar y salir</button>
       </form>
     </details>
-    <section v-if="me.role === 'admin'" class="mt-5">
+    <section v-if="auth.isAdmin" class="mt-5">
       <h2>Usuarios</h2>
       <small>Cada persona tiene sus propias cuentas y movimientos.</small>
       <div v-for="user in users" :key="user.id" class="flex items-center justify-between gap-2">

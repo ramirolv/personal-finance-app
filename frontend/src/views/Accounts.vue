@@ -1,24 +1,27 @@
 <script setup lang="ts">
+import { useDrafts } from '../stores/drafts';
+import { useSettings } from '../stores/settings';
 import DeleteButton from '../components/DeleteButton.vue';
 import { ref } from 'vue';
 import { Plus, Wallet } from '@lucide/vue';
-import { api } from '../services/api';
+import { useAccounts } from '../stores/accounts';
 import { useFinance } from '../stores/finance';
 import { money, kinds, type Account } from '../types';
+
+const drafts = useDrafts();
+const preferences = useSettings();
+const accounts = useAccounts();
 const store = useFinance();
 async function update(a: Account, remove = false) {
-  await api(
-    '/api/accounts/' + a.id,
-    remove ? 'DELETE' : 'PATCH',
-    remove ? undefined : { archived: !a.archived },
-  );
+  if (remove) await accounts.remove(a.id);
+  else await accounts.save({ archived: !a.archived }, a.id);
   await store.changed(remove ? 'Cuenta eliminada' : 'Cuenta actualizada');
 }
 const historyDialog = ref<HTMLDialogElement>();
 const selected = ref<Account>();
 const history = ref<{ previous: string; target: string; reason: string; date: string }[]>([]);
 async function showHistory(a: Account) {
-  history.value = await api('/api/accounts/' + a.id + '/adjustments');
+  history.value = await accounts.adjustments(a.id);
   selected.value = a;
   historyDialog.value?.showModal();
 }
@@ -27,13 +30,11 @@ async function showHistory(a: Account) {
   <section>
     <div class="heading">
       <h1>Cuentas</h1>
-      <button class="add ml-auto" @click="store.editor = { kind: 'account' }">
-        <Plus />Cuenta
-      </button>
+      <button class="add ml-auto" @click="drafts.account()"><Plus />Cuenta</button>
     </div>
     <article class="panel">
-      <p v-if="!store.accounts.length">Aún no tienes cuentas.</p>
-      <div class="record" v-for="a in store.accounts" :key="a.id">
+      <p v-if="!accounts.accounts.length">Aún no tienes cuentas.</p>
+      <div class="record" v-for="a in accounts.accounts" :key="a.id">
         <Wallet />
         <div>
           <b>{{ a.name }}</b><small
@@ -43,7 +44,7 @@ async function showHistory(a: Account) {
         <strong>{{ money(a.balance, a.currency) }}</strong>
         <div class="actions flex-wrap">
           <button @click="showHistory(a)">Ajustes</button>
-          <button @click="store.editor = { kind: 'account', item: a }">Editar</button
+          <button @click="drafts.account(a)">Editar</button
           ><button @click="update(a)">{{ a.archived ? 'Reactivar' : 'Archivar' }}</button
           ><DeleteButton :subject="'la cuenta ' + a.name" @accept="update(a, true)" />
         </div>
@@ -56,7 +57,7 @@ async function showHistory(a: Account) {
         <p v-if="!history.length" class="my-4">No hay ajustes registrados.</p>
         <div v-for="h in history" :key="h.date" class="my-4">
           <small>{{
-            new Date(h.date).toLocaleString('es-GT', { timeZone: store.settings?.timeZone })
+            new Date(h.date).toLocaleString('es-GT', { timeZone: preferences.settings?.timeZone })
           }}</small>
           <strong
             >{{ money(h.previous, selected.currency) }} →

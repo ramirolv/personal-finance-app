@@ -1,0 +1,14 @@
+import { defineStore } from 'pinia';
+import { api } from '../services/api';
+import { setZone } from '../types';
+import type { Ledger } from '../services/ledger';
+export const useSettings = defineStore('settings', {
+  state: () => ({ settings: null as Ledger['settings'] | null }),
+  actions: {
+    async load() {
+      const settings = await api<Ledger['settings']>('/api/accounts/settings');
+      this.settings = settings;
+      setZone(settings.timeZone);
+    },
+  },
+});

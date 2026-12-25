@@ -1,86 +1,32 @@
 <script setup lang="ts">
+import { useDrafts } from '../stores/drafts';
+import { useCategories } from '../stores/categories';
+import { useAccounts } from '../stores/accounts';
 import PickField from '../components/PickField.vue';
 import DeleteButton from '../components/DeleteButton.vue';
-import { onUnmounted, ref, reactive, watch, computed } from 'vue';
+import { useInfiniteScroll } from '../composables/useInfiniteScroll';
+import { onUnmounted, watch, computed } from 'vue';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Plus } from '@lucide/vue';
 import { icons as categoryIcons } from '../components/categoryIcons';
-import { api } from '../services/api';
+import { storeToRefs } from 'pinia';
+import { useTransactions } from '../stores/transactions';
 import { useFinance } from '../stores/finance';
 import { today, money, types, type Tx } from '../types';
+
+const drafts = useDrafts();
+const categoryStore = useCategories();
+const accountStore = useAccounts();
 const store = useFinance();
-const filters = reactive({ q: '', accountId: '', type: '', from: '', to: '' });
-const items = ref<Tx[]>([]),
-  more = ref(false),
-  loading = ref(false),
-  error = ref('');
-const accounts = computed(() => new Map(store.accounts.map((a) => [a.id, a])));
+const transactions = useTransactions();
+const { items, more, loading, error } = storeToRefs(transactions);
+const { filters, load } = transactions;
+const accounts = computed(() => new Map(accountStore.accounts.map((a) => [a.id, a])));
 const icons = { income: ArrowDownLeft, expense: ArrowUpRight, transfer: ArrowLeftRight };
-const categories = computed(() => new Map(store.categories.map((c) => [c.id, c])));
+const categories = computed(() => new Map(categoryStore.categories.map((c) => [c.id, c])));
 const category = (t: Tx) => categories.value.get(t.categoryId ?? '');
-let generation = 0,
-  cursor: string | null = null;
-async function load() {
-  if (loading.value) return;
-  const current = generation;
-  error.value = '';
-  loading.value = true;
-  const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
-  if (cursor) query.set('cursor', cursor);
-  query.set('limit', '25');
-  try {
-    const result = await api<{ items: Tx[]; nextCursor: string | null }>(
-      '/api/transactions?' + query,
-    );
-    if (current !== generation) return;
-    const ids = new Set(items.value.map((t) => t.id));
-    items.value.push(...result.items.filter((t) => !ids.has(t.id)));
-    cursor = result.nextCursor;
-    more.value = !!cursor;
-  } catch {
-    if (current === generation) error.value = 'No se pudieron cargar los movimientos.';
-  } finally {
-    if (current === generation) loading.value = false;
-  }
-}
-watch(
-  [filters, () => store.revision],
-  (_, __, cleanup) => {
-    generation++;
-    cursor = null;
-    items.value = [];
-    more.value = false;
-    loading.value = true;
-    error.value = '';
-    if (filters.from && filters.to && filters.from > filters.to) {
-      error.value = 'La fecha inicial no puede superar la final.';
-      loading.value = false;
-      return;
-    }
-    const timer = setTimeout(() => {
-      loading.value = false;
-      void load();
-    }, 180);
-    cleanup(() => clearTimeout(timer));
-  },
-  { immediate: true, deep: true },
-);
-onUnmounted(() => generation++);
-const sentinel = ref<HTMLButtonElement>();
-watch(
-  sentinel,
-  (button, _, cleanup) => {
-    if (!button || !('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) void load();
-      },
-      { rootMargin: '240px' },
-    );
-    observer.observe(button);
-    cleanup(() => observer.disconnect());
-  },
-  { flush: 'post' },
-);
+watch([filters, () => store.revision], transactions.refresh, { immediate: true, deep: true });
+onUnmounted(transactions.cancel);
+const sentinel = useInfiniteScroll(load);
 function week(date: string) {
   const monday = new Date(date + 'T12:00:00');
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -111,7 +57,7 @@ function period(label: string) {
   filters.to = label === 'Todo' ? '' : today();
 }
 async function remove(t: Tx) {
-  await api('/api/transactions/' + t.id, 'DELETE');
+  await transactions.remove(t.id);
   await store.changed('Movimiento eliminado');
 }
 </script>
@@ -119,7 +65,7 @@ async function remove(t: Tx) {
   <section>
     <div class="heading">
       <h1>Movimientos</h1>
-      <button class="add ml-auto" @click="store.movement()"><Plus />Movimiento</button>
+      <button class="add ml-auto" @click="drafts.movement()"><Plus />Movimiento</button>
     </div>
     <article class="panel">
       <details>
@@ -130,7 +76,7 @@ async function remove(t: Tx) {
             v-model="filters.accountId"
             :options="{
               '': 'Todas',
-              ...Object.fromEntries(store.accounts.map((a) => [a.id, a.name])),
+              ...Object.fromEntries(accountStore.accounts.map((a) => [a.id, a.name])),
             }"
           />
           <PickField label="Tipo" v-model="filters.type" :options="{ '': 'Todos', ...types }" />
@@ -191,7 +137,7 @@ async function remove(t: Tx) {
             >
           </summary>
           <div class="actions justify-end">
-            <span>{{ types[t.type] }}</span><button @click="store.movement(t)">Editar</button
+            <span>{{ types[t.type] }}</span><button @click="drafts.movement(t)">Editar</button
             ><DeleteButton subject="este movimiento" @accept="remove(t)" />
           </div>
         </details>

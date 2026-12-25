@@ -1,43 +1,46 @@
-import { setZone } from '../types';
-type Settings = { currency: string; currencies: string[]; timeZone: string };
 import { defineStore } from 'pinia';
-import { api } from '../services/api';
-import type { Account, Tx, Category } from '../types';
-type Editor = { kind: 'account'; item?: Account } | { kind: 'tx'; item?: Tx };
-export const useFinance = defineStore('finance', {
-  state: () => ({
-    settings: null as Settings | null,
-    accounts: [] as Account[],
-    editor: null as Editor | null,
-    revision: 0,
-    notice: '',
-    categories: [] as Category[],
-  }),
-  getters: { active: (s) => s.accounts.filter((a) => !a.archived) },
-  actions: {
-    async load() {
-      if (!this.settings) {
-        this.settings = await api<Settings>('/api/accounts/settings');
-        setZone(this.settings.timeZone);
-      }
-      [this.accounts, this.categories] = await Promise.all([
-        api<Account[]>('/api/accounts'),
-        api<Category[]>('/api/categories'),
-      ]);
-    },
-    movement(item?: Tx) {
-      this.editor = item || this.active.length ? { kind: 'tx', item } : { kind: 'account' };
-      if (!item && !this.active.length) this.notice = 'Crea una cuenta para registrar movimientos.';
-    },
-    async changed(message: string) {
-      this.editor = null;
-      this.notice = message;
-      this.revision++;
-      try {
-        await this.load();
-      } catch {
-        this.notice = 'Cambio guardado. Recarga para actualizar los saldos.';
-      }
-    },
-  },
+import { ref } from 'vue';
+import { useAccounts } from './accounts';
+import { useCategories } from './categories';
+import { useTransactions } from './transactions';
+import { useUi } from './ui';
+import { useDrafts } from './drafts';
+import { useSettings } from './settings';
+
+// Coordina las actualizaciones que afectan a varias vistas.
+export const useFinance = defineStore('finance', () => {
+  const accounts = useAccounts(),
+    categories = useCategories(),
+    settings = useSettings();
+  const ui = useUi(),
+    drafts = useDrafts(),
+    transactions = useTransactions();
+  const revision = ref(0);
+  let session = 0;
+  async function load() {
+    const current = session;
+    if (!settings.settings) await settings.load();
+    if (current === session) await Promise.all([accounts.load(), categories.load()]);
+  }
+  async function changed(message: string) {
+    ui.notice = message;
+    const current = session;
+    try {
+      await load();
+    } catch {
+      if (current === session) ui.notice = 'Cambio guardado. Recarga para actualizar los saldos.';
+    }
+    if (current === session) revision.value++;
+  }
+  function reset() {
+    session++;
+    drafts.reset();
+    transactions.reset();
+    accounts.$reset();
+    categories.$reset();
+    settings.$reset();
+    ui.$reset();
+    revision.value = 0;
+  }
+  return { revision, load, changed, reset };
 });

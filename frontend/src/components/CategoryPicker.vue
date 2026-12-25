@@ -3,8 +3,10 @@ import { computed, ref } from 'vue';
 import { Settings2, Plus, X } from '@lucide/vue';
 import { icons, labels } from './categoryIcons';
 import { useFinance } from '../stores/finance';
-import { api } from '../services/api';
+import { useCategories } from '../stores/categories';
 import type { Category } from '../types';
+
+const categories = useCategories();
 const palette = [
   '#08795d',
   '#16737e',
@@ -17,10 +19,10 @@ const palette = [
   '#956a0c',
   '#526b81',
 ];
-const props = defineProps<{ kind: Category['type']; initial: string | null }>();
+const props = defineProps<{ kind: Category['type'] }>();
 const store = useFinance();
-const list = computed(() => store.categories.filter((c) => c.type === props.kind));
-const chosen = ref(props.initial ?? undefined);
+const list = computed(() => categories.categories.filter((c) => c.type === props.kind));
+const chosen = defineModel<string>();
 const selected = computed(() => list.value.find((c) => c.id === chosen.value));
 const modal = ref<HTMLDialogElement>(),
   draft = ref<Category>(),
@@ -38,14 +40,7 @@ async function save(archive = false) {
   if (archive) body.archived = !body.archived;
   busy.value = true;
   try {
-    const saved = await api<Category>(
-      '/api/categories' + (id ? '/' + id : ''),
-      id ? 'PUT' : 'POST',
-      body,
-    );
-    store.categories = [...store.categories.filter((c) => c.id !== saved.id), saved].sort((a, b) =>
-      a.name.localeCompare(b.name, 'es'),
-    );
+    const saved = await categories.save({ id, ...body });
     if (!id) chosen.value = saved.id;
     if (saved.archived && chosen.value === id) chosen.value = undefined;
     store.revision++;
