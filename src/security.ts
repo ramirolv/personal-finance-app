@@ -1,70 +1,106 @@
 import type { DataSource } from 'typeorm';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { ServiceUnavailableException } from '@nestjs/common';
+import { context } from './identity.js';
 
-const digest = (s: string) => createHash('sha256').update(s).digest();
+let active = 0;
+async function derive(password: string, salt: string) {
+  if (active >= 2) throw new ServiceUnavailableException('Vuelve a intentarlo en unos segundos');
+  active++;
+  try {
+    return await new Promise<Buffer>((resolve, reject) =>
+      scrypt(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 67108864 }, (err, key) =>
+        err ? reject(err) : resolve(key),
+      ),
+    );
+  } finally {
+    active--;
+  }
+}
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString('hex');
+  return ['s1', salt, (await derive(password, salt)).toString('hex')].join(':');
+}
+export async function verify(password: string, stored?: string) {
+  const [version, salt, key] = (stored || 's1:00000000000000000000000000000000:').split(':');
+  const result = await derive(password, salt);
+  return !!stored && version === 's1' && timingSafeEqual(result, Buffer.from(key, 'hex'));
+}
+export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+export const secure = process.env.NODE_ENV === 'production';
+export const cookie = secure ? '__Host-fin_session' : 'fin_session';
+export const options = { httpOnly: true, sameSite: 'strict' as const, secure, path: '/' };
+export function token(req: Request) {
+  const part = req.headers.cookie?.split(/; */).find((x) => x.startsWith(cookie + '='));
+  return part ? digest(part.slice(cookie.length + 1)) : '';
+}
 
-export function security(user: string, password: string, db: DataSource) {
-  const expected = digest(`${user}:${password}`);
-
-  // La firma funciona entre réplicas que comparten las credenciales.
-  const sessionHash = (value: string) => createHmac('sha256', expected).update('session:' + value).digest('base64url');
-  const lifetime = 8 * 3600;
-
+export async function needsSetup(db: DataSource) {
+  const [row] = await db.query('SELECT NOT EXISTS(SELECT FROM app_users) AS pending');
+  return row.pending as boolean;
+}
+export async function prepareSetup(db: DataSource) {
+  if (!secure || !(await needsSetup(db))) return;
+  const code = randomBytes(16).toString('hex');
+  await db.query('DELETE FROM setup_codes WHERE expires_at<=now()');
+  await db.query("INSERT INTO setup_codes VALUES ($1,now()+interval '1 hour')", [digest(code)]);
+  console.info('Código de activación inicial (válido una hora): ' + code);
+}
+export function security(db: DataSource) {
   return async (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'");
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    );
     res.setHeader('Cache-Control', 'no-store');
-
     const path = req.path;
     const read = ['GET', 'HEAD'].includes(req.method);
-    if (read && (['/', '/index.html', '/registerSW.js', '/manifest.webmanifest',
-      '/service-worker.js', '/health'].includes(path) ||
-      /^\/(icons|assets)\/[a-zA-Z0-9_.-]+$/.test(path))) return next();
-
-    if (!read && !req.headers['x-requested-with']) {
-      res.status(403).json({ message: 'Falta el header X-Requested-With' });
+    if (
+      read &&
+      ([
+        '/',
+        '/index.html',
+        '/registerSW.js',
+        '/manifest.webmanifest',
+        '/service-worker.js',
+        '/health',
+      ].includes(path) ||
+        /^\/(icons|assets)\/[a-zA-Z0-9_.-]+$/.test(path))
+    )
+      return next();
+    if (
+      !read &&
+      (!req.headers['x-requested-with'] || req.headers['sec-fetch-site'] === 'cross-site')
+    ) {
+      res.status(403).json({ message: 'Solicitud no permitida' });
       return;
     }
-    const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-    const options = { httpOnly: true, sameSite: 'strict' as const, secure, path: '/' };
-    const token = req.headers.cookie?.match(/(?:^|; *)fin_session=([^;]+)/)?.[1];
-    if (path === '/auth/logout' && req.method === 'POST') {
-      if (token) await db.query('DELETE FROM web_sessions WHERE token_hash = $1', [sessionHash(token)]);
-      res.clearCookie('fin_session', options).sendStatus(204);
+    if (path === '/auth/setup' && ['GET', 'POST'].includes(req.method)) return next();
+    if (req.method === 'POST' && path === '/auth/login') return next();
+    const hash = token(req);
+    if (req.method === 'POST' && path === '/auth/logout') {
+      if (hash) await db.query('DELETE FROM web_sessions WHERE token_hash=$1', [hash]);
+      res.clearCookie(cookie, options).sendStatus(204);
       return;
     }
-
-    const [scheme, encoded] = (req.headers.authorization ?? '').split(' ');
-    const given = scheme === 'Basic' && encoded ? Buffer.from(encoded, 'base64').toString('utf8') : '';
-    const basic = timingSafeEqual(digest(given), expected);
-    if (path === '/auth/login' && req.method === 'POST') {
-      if (!basic) {
-        res.status(401).json({ message: 'Usuario o contraseña incorrectos' });
-        return;
-      }
-      const fresh = randomBytes(32).toString('base64url');
-      await db.query('DELETE FROM web_sessions WHERE expires_at <= now() OR token_hash = $1',
-        [token ? sessionHash(token) : null]);
-      await db.query("INSERT INTO web_sessions VALUES ($1, now() + $2 * interval '1 second')",
-        [sessionHash(fresh), lifetime]);
-      res.cookie('fin_session', fresh, { ...options, maxAge: lifetime * 1000 });
-      res.sendStatus(204);
+    const [user] = hash
+      ? await db.query(
+          `WITH valid AS (
+ UPDATE web_sessions s SET last_seen=now() FROM app_users u
+ WHERE s.user_id=u.id AND u.enabled AND s.token_hash=$1 AND s.expires_at>now()
+ AND s.last_seen>now()-interval '30 minutes' RETURNING u.id,u.username,u.role)
+ SELECT * FROM valid`,
+          [hash],
+        )
+      : [];
+    if (!user) {
+      res.status(401).json({ message: 'Inicia sesión para continuar' });
       return;
     }
-
-    // El navegador puede reenviar credenciales Basic de una versión anterior.
-    const externalBasic = basic && !req.headers['sec-fetch-mode'] &&
-      !req.headers['x-web-session'] && path.startsWith('/api/');
-    const valid = token && (await db.query(
-      'SELECT 1 FROM web_sessions WHERE token_hash = $1 AND expires_at > now()', [sessionHash(token)],
-    )).length > 0;
-    if (!valid && !externalBasic) {
-      res.status(401).json({ statusCode: 401, message: 'Inicia sesión para continuar' });
-      return;
-    }
-    next();
+    context.run(user, () => next());
   };
 }

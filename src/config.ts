@@ -19,11 +19,8 @@ export function loadConfig() {
       username: env('DB_USER', 'finanzas'),
       password: env('DB_PASSWORD'),
     },
-    user: env('APP_USER', 'admin'),
-    password: env('APP_PASSWORD'),
     currency: env('DEFAULT_CURRENCY', 'GTQ'),
   };
-  if (config.password.length < 8) throw new Error('APP_PASSWORD debe tener al menos 8 caracteres');
   return config;
 }
 

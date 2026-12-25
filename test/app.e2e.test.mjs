@@ -8,9 +8,10 @@ const port = 3999;
 const base = `http://127.0.0.1:${port}`;
 const env = {
   DB_HOST: '127.0.0.1', DB_PORT: '5432', DB_NAME: 'finanzas_test', DB_USER: 'finanzas',
-  DB_PASSWORD: 'finanzas', ...process.env, PORT: String(port), APP_USER: 'admin', APP_PASSWORD: 'test-password',
+  DB_PASSWORD: 'finanzas', ...process.env, PORT: String(port), NODE_ENV:'test',
 };
-const auth = 'Basic ' + Buffer.from('admin:test-password').toString('base64');
+const initial={username:'admin',password:'test-password-unique'};
+let auth = '';
 let server, bank, cash, usd;
 
 async function call(path, { method = 'GET', body, headers } = {}) {
@@ -18,7 +19,7 @@ async function call(path, { method = 'GET', body, headers } = {}) {
   const res = await fetch(base + path, {
     method,
     headers: headers ?? {
-      authorization: auth, 'x-requested-with': 'test',
+      cookie: auth, 'x-requested-with': 'test',
       ...(body && !isForm ? { 'content-type': 'application/json' } : {}),
     },
     body: body && !isForm ? JSON.stringify(body) : body,
@@ -36,27 +37,43 @@ const upload = (csv, query = '') => {
   return call(`/api/csv/import${query}`, { method: 'POST', body: form });
 };
 
+async function login(username,password) {
+ const r=await fetch(base+'/auth/login',{method:'POST',headers:{'content-type':'application/json','x-requested-with':'test'},body:JSON.stringify({username,password})})
+ assert.equal(r.status,204)
+ return r.headers.get('set-cookie').split(';')[0]
+}
 before(async () => {
   assert.match(env.DB_NAME, /test/, 'DB_NAME debe contener "test" porque se borran las tablas');
   const db = new pg.Client({
     host: env.DB_HOST, port: Number(env.DB_PORT), database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD,
   });
   await db.connect();
-  await db.query('DROP TABLE IF EXISTS transactions, accounts, migrations');
+  await db.query('DROP TABLE IF EXISTS transactions, accounts, migrations, categories, web_sessions, login_limits, app_users, finance_owners, setup_codes; DROP FUNCTION IF EXISTS register_category(), ensure_owner()');
   await db.end();
   server = spawn('node', ['dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(`${base}/health`)).ok) return; } catch {}
+    try { if ((await fetch(`${base}/health`)).ok) {
+      return
+    } } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('El servidor no arrancó');
 });
+test('solo una solicitud crea el primer administrador',async()=>{
+ assert.equal((await call('/auth/setup')).body.pending,true)
+ const results=await Promise.all([1,2].map(()=>call('/auth/setup',{method:'POST',body:initial})))
+ assert.deepEqual(results.map(r=>r.status).sort(),[204,409])
+ assert.equal((await call('/auth/setup')).body.pending,false)
+ auth=await login(initial.username,initial.password)
+ assert.equal((await call('/auth/me')).body.role,'admin')
+})
+
 after(() => server?.kill());
 
 test('exige autenticación y header anti-CSRF', async () => {
   assert.equal((await call('/api/accounts', { headers: {} })).status, 401);
-  assert.equal((await call('/', { headers: {} })).status, 401);
-  assert.equal((await call('/api/accounts', { method: 'POST', headers: { authorization: auth } })).status, 403);
+  assert.equal((await call('/', { headers: {} })).status, 200);
+  assert.equal((await call('/api/accounts', { method: 'POST', headers: { cookie: auth } })).status, 403);
   assert.equal((await call('/')).status, 200);
 });
 
@@ -136,3 +153,32 @@ test('CSV: todo o nada, dryRun, punto y coma y fórmulas', async () => {
   assert.equal((await balances()).Efectivo, '184.50');
   assert.match((await call('/api/csv/export')).body, /,'=SUM\(A1\)/);
 });
+
+test('separa dos usuarios, sus datos y sus permisos',async()=>{
+ const credentials={username:'segunda',password:'otra-clave-de-pruebas'}
+ const user=await call('/auth/users',{method:'POST',body:credentials})
+ assert.equal(user.status,201)
+ const cookie=await login(credentials.username,credentials.password)
+ const other=(path,method='GET',body)=>call(path,{method,body,headers:{cookie,'content-type':'application/json','x-requested-with':'test'}})
+ assert.equal((await other('/auth/users')).status,403)
+ assert.deepEqual((await other('/api/accounts')).body,[])
+ assert.equal((await other('/api/accounts/'+bank.id,'PATCH',{name:'Cambio'})).status,404)
+ assert.equal((await other('/api/accounts','POST',{name:'Banco',type:'bank'})).status,201)
+ assert.equal((await other('/api/transactions','POST',{type:'expense',amount:'1',date:'2026-12-10',accountId:bank.id})).status,400)
+ assert.equal((await other('/api/transactions')).body.total,0)
+ assert.equal((await other('/api/dashboard')).body.accounts.length,1)
+ assert.deepEqual((await other('/api/categories')).body,[])
+ assert.equal((await other('/api/csv/export')).body.trim().split('\n').length,1)
+ assert.equal((await call('/auth/users/'+user.body.id,{method:'PATCH',body:{enabled:false}})).status,204)
+ assert.equal((await other('/api/accounts')).status,401)
+})
+
+test('cambiar contraseña revoca todas las sesiones y salir revoca la actual',async()=>{
+ const password='otra-clave-larga-de-prueba'
+ const old=await login(initial.username,initial.password)
+ assert.equal((await call('/auth/password',{method:'POST',body:{previous:initial.password,password}})).status,204)
+ for(const cookie of [old,auth])assert.equal((await call('/auth/me',{headers:{cookie}})).status,401)
+ auth=await login(initial.username,password)
+ assert.equal((await call('/auth/logout',{method:'POST'})).status,204)
+ assert.equal((await call('/auth/me')).status,401)
+})

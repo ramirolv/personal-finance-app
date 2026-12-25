@@ -1,3 +1,4 @@
+import {owner} from '../identity.js';
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode,
   Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post,
@@ -57,12 +58,12 @@ export class AccountsService {
       FROM accounts a
       LEFT JOIN (
         SELECT account_id, SUM(delta) AS total FROM (
-          SELECT account_id, CASE WHEN type = 'income' THEN amount ELSE -amount END AS delta FROM transactions
+          SELECT account_id, CASE WHEN type = 'income' THEN amount ELSE -amount END AS delta FROM transactions WHERE owner_id=$1
           UNION ALL
-          SELECT destination_account_id, destination_amount FROM transactions WHERE type = 'transfer'
+          SELECT destination_account_id, destination_amount FROM transactions WHERE owner_id=$1 AND type = 'transfer'
         ) d GROUP BY account_id
       ) m ON m.account_id = a.id
-      ORDER BY a.archived, lower(a.name)`);
+      WHERE a.owner_id=$1 ORDER BY a.archived, lower(a.name)`,[owner()]);
     return rows.map((r) => ({
       id: r.id, name: r.name, type: r.type, currency: r.currency, archived: r.archived,
       initialBalance: fromCents(r.initial_balance), balance: fromCents(r.balance),
@@ -72,7 +73,7 @@ export class AccountsService {
   async create(dto: CreateAccountDto) {
     const saved = await this.accounts
       .save(this.accounts.create({
-        name: dto.name,
+        ownerId:owner(), name: dto.name,
         type: dto.type,
         currency: dto.currency ?? this.defaultCurrency,
         initialBalance: parseBalance(dto.initialBalance ?? 0),
@@ -82,7 +83,7 @@ export class AccountsService {
   }
 
   async update(id: string, dto: UpdateAccountDto) {
-    const account = await this.accounts.findOneBy({ id });
+    const account = await this.accounts.findOneBy({ id,ownerId:owner() });
     if (!account) throw new NotFoundException('Cuenta no encontrada');
     if (dto.name !== undefined) account.name = dto.name;
     if (dto.type !== undefined) account.type = dto.type;
@@ -94,7 +95,7 @@ export class AccountsService {
 
   async remove(id: string) {
     try {
-      const result = await this.accounts.delete({ id });
+      const result = await this.accounts.delete({ id,ownerId:owner() });
       if (!result.affected) throw new NotFoundException('Cuenta no encontrada');
     } catch (error) {
       if ((error as { code?: string }).code === '23503') {

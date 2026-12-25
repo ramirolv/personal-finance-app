@@ -1,3 +1,4 @@
+import {owner} from '../identity.js';
 import { BadRequestException, Controller, Get, Injectable, Query } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -21,15 +22,15 @@ export class DashboardService {
     const flows: any[] = await this.db.query(`
       SELECT a.currency, to_char(t.date, 'YYYY-MM') AS month, t.type, SUM(t.amount) AS total
       FROM transactions t JOIN accounts a ON a.id = t.account_id
-      WHERE t.type <> 'transfer'
+      WHERE t.owner_id=$2 AND t.type <> 'transfer'
         AND t.date >= $1::date - interval '5 months' AND t.date < $1::date + interval '1 month'
-      GROUP BY 1, 2, 3`, [first]);
+      GROUP BY 1, 2, 3`, [first,owner()]);
 
     const categories: any[] = await this.db.query(`
       SELECT a.currency, COALESCE(NULLIF(t.category, ''), 'Sin categoría') AS category, SUM(t.amount) AS total
       FROM transactions t JOIN accounts a ON a.id = t.account_id
-      WHERE t.type = 'expense' AND t.date >= $1::date AND t.date < $1::date + interval '1 month'
-      GROUP BY 1, 2 ORDER BY total DESC, category`, [first]);
+      WHERE t.owner_id=$2 AND t.type = 'expense' AND t.date >= $1::date AND t.date < $1::date + interval '1 month'
+      GROUP BY 1, 2 ORDER BY total DESC, category`, [first,owner()]);
 
     const [y, m] = month.split('-').map(Number);
     const months = Array.from({ length: 6 }, (_, i) =>

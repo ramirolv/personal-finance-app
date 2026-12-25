@@ -12,6 +12,7 @@ export type TxType = (typeof TX_TYPES)[number];
 
 @Entity('accounts')
 export class Account {
+ @Column({type:'uuid',name:'owner_id'}) ownerId:string;
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar' }) name: string;
   @Column({ type: 'varchar' }) type: AccountType;
@@ -23,6 +24,7 @@ export class Account {
 
 @Entity('transactions')
 export class Transaction {
+ @Column({type:'uuid',name:'owner_id',primary:true}) ownerId:string;
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar' }) type: TxType;
   @Column({ type: 'date' }) date: string;

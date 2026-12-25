@@ -7,14 +7,9 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export async function api<T = void>(
-  path: string,
-  method = 'GET',
-  payload?: object,
-  authorization?: string,
-): Promise<T> {
+export async function api<T = void>(path: string, method = 'GET', payload?: object): Promise<T> {
   const headers: Record<string, string> = { 'X-Requested-With': 'fetch', 'X-Web-Session': '1' };
-  if (authorization) headers.Authorization = authorization;
+
   if (payload && !(payload instanceof FormData)) headers['Content-Type'] = 'application/json';
   const response = await fetch(path, {
     method,

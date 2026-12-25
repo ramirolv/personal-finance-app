@@ -10,17 +10,17 @@ docker swarm init                                        # solo la primera vez
 DOMAIN=finanzas.ejemplo.com ./deploy/deploy.sh           # HTTPS automático
 ```
 
-La primera vez se muestran el usuario y la contraseña. **Guárdalos.**
+Abre la web y completa la configuración inicial descrita en [Usuarios y sesiones](#usuarios-y-sesiones).
 
-> Sin `DOMAIN` el tráfico va en HTTP y la contraseña viaja sin cifrar. El puerto que
-> publica Swarm queda abierto en todas las interfaces: úsalo solo en una red de confianza.
+> En producción usa HTTPS. Sin DOMAIN necesitas un proxy HTTPS delante del puerto publicado.
+> La cookie Secure no funciona por HTTP en una dirección remota.
 
 Con varios nodos usa un registro: `IMAGE=registro.ejemplo.com/finanzas:1.0 ./deploy/deploy.sh`.
 La base de datos queda fijada al nodo con la etiqueta `finanzas.db=true`.
 Para actualizar, vuelve a ejecutar el mismo comando (con el mismo `DOMAIN` y demás variables).
 
 Variables configurables: `DB_HOST` (por defecto `db`), `DB_PORT` (`5432`), `DB_NAME` (`finanzas`),
-`DB_USER` (`finanzas`), `APP_USER`, `APP_PASSWORD` (solo al crear el secreto), `DEFAULT_CURRENCY` y
+`DB_USER` (`finanzas`), `DEFAULT_CURRENCY` y
 `PUBLISH_PORT`. En los despliegues incluidos, `DB_NAME`, `DB_USER` y `DB_PORT` también configuran
 el contenedor PostgreSQL. `DB_PASSWORD` se gestiona como secreto en Swarm.
 PostgreSQL solo aplica `DB_NAME` y `DB_USER` al inicializar un volumen vacío; para cambiar esos
@@ -36,14 +36,14 @@ Sube el proyecto a un repositorio Git (privado) y crea en Dokploy un servicio **
 |---|---|---|
 | Compose Path | `./docker-compose.dokploy.yml` | `./stack.dokploy.yml` |
 | Imagen | la construye Dokploy | publícala antes en un registro |
-| Variables | `DB_PASSWORD`, `APP_PASSWORD` | las mismas y `IMAGE` |
+| Variables | `DB_PASSWORD` | las mismas y `IMAGE` |
 
 En Dokploy también puedes definir `DB_HOST` (por defecto `finanzas-db`), `DB_PORT` (`5432`),
-`DB_NAME` (`finanzas`), `DB_USER` (`finanzas`), `APP_USER` y `DEFAULT_CURRENCY`. En ambos modos,
+`DB_NAME` (`finanzas`), `DB_USER` (`finanzas`) y `DEFAULT_CURRENCY`. En ambos modos,
 `DB_NAME`, `DB_USER` y `DB_PORT` se aplican al servicio PostgreSQL incluido. Si conectas una base
 externa, define `DB_HOST` y los parámetros `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` para esa base.
 
-1. En *Environment* define las variables. Usa contraseñas largas distintas (`openssl rand -hex 24`).
+1. En *Environment* define las variables. Usa una contraseña larga (`openssl rand -hex 24`).
 2. En *Domains* añade tu dominio: servicio `api`, puerto `3000`, HTTPS con Let's Encrypt.
 3. Pulsa *Deploy*.
 
@@ -78,7 +78,7 @@ El servidor de Vite reenvía `/api` y `/auth` a NestJS.
 
 ```bash
 npm ci
-DB_PASSWORD=finanzas APP_PASSWORD=cambiame-ya npm run dev
+npm run dev  # con las variables de entorno exportadas como se indica abajo
 # Pruebas: usan la base finanzas_test y BORRAN sus tablas
 npm test
 ```
@@ -122,7 +122,34 @@ fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
 
 ## API
 
-La web usa APP_USER y APP_PASSWORD con una sesión de 8 horas en cookie HttpOnly. Para cerrar sesión, pulsa «Cerrar sesión». La API también acepta Basic para clientes externos. Toda escritura necesita además el header `X-Requested-With`.
+### Usuarios y sesiones
+
+Antes de migrar, respalda PostgreSQL y detén **todas** las réplicas de la API anterior.
+No mezcles versiones durante esta actualización. La versión anterior no filtra por propietario.
+Configura HTTPS y NODE_ENV=production. Docker ya define NODE_ENV.
+
+Con la tabla de usuarios vacía, abre la web y elige el nombre y la contraseña del administrador.
+En producción copia el código de activación de los logs del servicio API en Dokploy.
+Caduca en una hora. Si vence, reinicia la API y usa el código nuevo.
+En desarrollo local no se pide código. Mantén ese entorno fuera de redes públicas.
+
+El primer administrador recibe los datos anteriores a la migración multiusuario.
+Si ya existe cualquier usuario, incluso desactivado, el registro inicial queda cerrado.
+La actualización conserva las credenciales existentes. Puedes retirar las antiguas
+variables de acceso de Dokploy.
+
+DB_USER sigue siendo la cuenta técnica de PostgreSQL. Usa un rol dedicado para esta base.
+
+En **Mi perfil → Usuarios** el administrador puede crear, desactivar y reactivar usuarios.
+Las cuentas, los movimientos y las categorías de cada usuario son privados.
+Los usuarios nuevos comienzan sin datos. Desactivar un usuario revoca sus sesiones.
+El acceso Basic de clientes externos se ha retirado.
+
+Todas las escrituras requieren X-Requested-With. Envía JSON a POST /auth/login con username
+y password y conserva la cookie HttpOnly. En producción la cookie exige HTTPS.
+La sesión caduca tras 30 minutos de inactividad o 8 horas en total.
+GET /auth/me devuelve la identidad actual. POST /auth/logout revoca la sesión.
+Los intentos de acceso se limitan en PostgreSQL para compartir el límite entre réplicas.
 
 | Método | Ruta | |
 |---|---|---|
@@ -134,11 +161,6 @@ La web usa APP_USER y APP_PASSWORD con una sesión de 8 horas en cookie HttpOnly
 | GET | `/api/csv/export` | |
 | POST | `/api/csv/import?dryRun=true` | multipart, campo `file` |
 | GET | `/health` | sin autenticación |
-
-```bash
-curl -u admin:CONTRASEÑA -H 'X-Requested-With: curl' -H 'Content-Type: application/json' \
-  -d '{"name":"Banco","type":"bank","initialBalance":"1000"}' http://localhost:3000/api/accounts
-```
 
 ## Respaldo y restauración
 
@@ -153,13 +175,5 @@ Copia los respaldos fuera del servidor.
 
 ## Cambiar la contraseña
 
-Los secretos de Swarm no se editan: elimina el stack (los datos quedan en el volumen),
-borra el secreto y vuelve a desplegar.
-
-```bash
-docker stack rm finanzas
-docker secret rm finanzas_app_password
-APP_PASSWORD='nueva-contraseña' ./deploy/deploy.sh
-```
-
-No borres `finanzas_db_password`: la base ya quedó creada con esa contraseña.
+Abre **Mi perfil → Cambiar contraseña**. Introduce tu contraseña actual y la nueva.
+Este cambio cierra todas tus sesiones.

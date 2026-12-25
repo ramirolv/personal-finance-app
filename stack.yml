@@ -8,10 +8,8 @@ services:
       DB_NAME: ${DB_NAME:-finanzas}
       DB_USER: ${DB_USER:-finanzas}
       DB_PASSWORD_FILE: /run/secrets/finanzas_db_password
-      APP_USER: ${APP_USER:-admin}
-      APP_PASSWORD_FILE: /run/secrets/finanzas_app_password
       DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-GTQ}
-    secrets: [finanzas_db_password, finanzas_app_password]
+    secrets: [finanzas_db_password]
     networks: [backend]
     deploy:
       replicas: 2
@@ -60,6 +58,4 @@ volumes:
 
 secrets:
   finanzas_db_password:
-    external: true
-  finanzas_app_password:
     external: true

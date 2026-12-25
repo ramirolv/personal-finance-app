@@ -29,16 +29,6 @@ random() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
 if ! docker secret inspect finanzas_db_password >/dev/null 2>&1; then
   random | docker secret create finanzas_db_password - >/dev/null
 fi
-if ! docker secret inspect finanzas_app_password >/dev/null 2>&1; then
-  password="${APP_PASSWORD:-$(random)}"
-  printf '%s' "$password" | docker secret create finanzas_app_password - >/dev/null
-  echo "================================================================"
-  echo " Usuario: ${APP_USER:-admin}"
-  echo " Contraseña: $password"
-  echo " Guárdala ahora: no se vuelve a mostrar."
-  echo "================================================================"
-fi
-
 overlay=stack.local.yml
 if [ -n "${DOMAIN:-}" ]; then overlay=stack.tls.yml; fi
 

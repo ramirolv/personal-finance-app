@@ -1,3 +1,4 @@
+import {owner} from '../identity.js';
 import {
   BadRequestException, Controller, Get, Injectable, Post, Query, Res,
   UploadedFile, UseInterceptors,
@@ -32,8 +33,8 @@ export class CsvService {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
 
   async export(): Promise<string> {
-    const accounts = new Map((await this.db.getRepository(Account).find()).map((a) => [a.id, a.name]));
-    const txs = await this.db.getRepository(Transaction).find({ order: { date: 'ASC', createdAt: 'ASC' } });
+    const accounts = new Map((await this.db.getRepository(Account).findBy({ownerId:owner()})).map((a) => [a.id, a.name]));
+    const txs = await this.db.getRepository(Transaction).find({ where:{ownerId:owner()}, order: { date: 'ASC', createdAt: 'ASC' } });
     const rows = txs.map((t) => [
       t.id, t.date, TYPE_ES[t.type],
       escapeCell(accounts.get(t.accountId)!),
@@ -50,7 +51,7 @@ export class CsvService {
   async import(buffer: Buffer, dryRun: boolean) {
     const records = this.read(buffer);
     return this.db.transaction(async (manager) => {
-      const accounts = await manager.find(Account);
+      const accounts = await manager.findBy(Account,{ownerId:owner()});
       const byId = new Map(accounts.map((a) => [a.id, a]));
       const byName = new Map(accounts.map((a) => [a.name.toLowerCase(), a.id]));
       const lookup = (name = '') => {
@@ -74,7 +75,7 @@ export class CsvService {
         }, byId);
         if (id && !UUID.test(id)) found.push('id inválido (déjalo vacío para filas nuevas)');
         if (!data || found.length) errors.push({ row: i + 2, errors: found });
-        else pending.push({ ...data, id: id || randomUUID() });
+        else pending.push({ ownerId:owner(), ...data, id: id || randomUUID() });
       });
 
       if (errors.length) {

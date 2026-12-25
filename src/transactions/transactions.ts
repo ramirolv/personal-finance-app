@@ -1,3 +1,4 @@
+import {owner} from '../identity.js';
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable,
   NotFoundException, Param, ParseUUIDPipe, Post, Put, Query,
@@ -50,7 +51,7 @@ export class TransactionsService {
     for (const d of [f.from, f.to]) if (d && !isDate(d)) throw new BadRequestException('Fecha inválida');
     const page = f.page ?? 1;
     const limit = f.limit ?? 50;
-    const query = this.txs.createQueryBuilder('t');
+    const query = this.txs.createQueryBuilder('t').where('t.ownerId = :owner',{owner:owner()});
     if (f.accountId) query.andWhere('(t.accountId = :a OR t.destinationAccountId = :a)', { a: f.accountId });
     if (f.type) query.andWhere('t.type = :type', { type: f.type });
     if (f.from) query.andWhere('t.date >= :from', { from: f.from });
@@ -66,23 +67,23 @@ export class TransactionsService {
   }
 
   async create(input: TxInput) {
-    return view(await this.txs.save(this.txs.create(await this.validate(input))));
+    return view(await this.txs.save(this.txs.create({...await this.validate(input),ownerId:owner()})));
   }
 
   async replace(id: string, input: TxInput) {
-    const existing = await this.txs.findOneBy({ id });
+    const existing = await this.txs.findOneBy({ id,ownerId:owner() });
     if (!existing) throw new NotFoundException('Movimiento no encontrado');
     const keep = [existing.accountId, existing.destinationAccountId];
     return view(await this.txs.save(Object.assign(existing, await this.validate(input, keep))));
   }
 
   async remove(id: string) {
-    const result = await this.txs.delete({ id });
+    const result = await this.txs.delete({ id,ownerId:owner() });
     if (!result.affected) throw new NotFoundException('Movimiento no encontrado');
   }
 
   private async validate(input: TxInput, allowArchived: (string | null)[] = []) {
-    const all = await this.accounts.find();
+    const all = await this.accounts.findBy({ownerId:owner()});
     const usable = all.filter((a) => !a.archived || allowArchived.includes(a.id));
     const { data, errors } = validateTx(input, new Map(usable.map((a) => [a.id, a])));
     if (!data) throw new BadRequestException(errors);
