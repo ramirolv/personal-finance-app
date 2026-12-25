@@ -1,3 +1,4 @@
+import {SyncController} from './sync.js';
 import {UsersController} from './users.js'
 import { CategoriesController } from './categories.js';
 import { type DynamicModule, Module } from '@nestjs/common';
@@ -17,7 +18,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [TypeOrmModule.forRoot(dbOptions(config)), TypeOrmModule.forFeature([Account, Transaction])],
-      controllers: [UsersController,CategoriesController, AccountsController, TransactionsController, CsvController, DashboardController, HealthController],
+      controllers: [SyncController,UsersController,CategoriesController, AccountsController, TransactionsController, CsvController, DashboardController, HealthController],
       providers: [
         { provide: 'DEFAULT_CURRENCY', useValue: config.currency },
         AccountsService, TransactionsService, CsvService, DashboardService,

@@ -10,12 +10,12 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { InjectDataSource } from '@nestjs/typeorm';
+import { InjectEntityManager } from '@nestjs/typeorm';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsString, Length, Matches } from 'class-validator';
-import { DataSource } from 'typeorm';
+import { EntityManager } from 'typeorm';
 
-class CategoryDto {
+export class CategoryDto {
   @IsIn(['income', 'expense']) type: string;
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
@@ -42,7 +42,7 @@ class CategoryDto {
 
 @Controller('api/categories')
 export class CategoriesController {
-  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  constructor(@InjectEntityManager() private readonly db: EntityManager) {}
   @Get() list() {
     return this.db.query(
       'SELECT id,type,name,icon,color,archived FROM categories WHERE owner_id=$1 ORDER BY archived, name',
@@ -56,14 +56,14 @@ export class CategoriesController {
     return this.save(input, id);
   }
 
-  private async save(c: CategoryDto, id?: string) {
+  async save(c: CategoryDto, id?: string, createId?:string) {
     try {
       return await this.db.transaction(async (manager) => {
         const args = [c.type, c.name, c.icon, c.color, c.archived];
         if (!id) {
           const [row] = await manager.query(
-            'INSERT INTO categories(type,name,icon,color,archived,owner_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,name,type,color,archived,icon',
-            [...args, owner()],
+            'INSERT INTO categories(type,name,icon,color,archived,owner_id,id) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::uuid,gen_random_uuid())) RETURNING id,name,type,color,archived,icon',
+            [...args, owner(),createId],
           );
           return row;
         }

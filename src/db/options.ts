@@ -1,4 +1,4 @@
-import { Ledger1798502400000 } from './ledger.js';
+import { Sync1798588800000, Ledger1798502400000 } from './ledger.js';
 import { FirstRun1798416000000, Users1798329600000 } from './users.js';
 import { DataSource, type DataSourceOptions } from 'typeorm';
 import type { Config } from '../config.js';
@@ -15,7 +15,7 @@ export const dbOptions = (config: Config): DataSourceOptions => ({
     Categories1798243200000,
     Users1798329600000,
     FirstRun1798416000000,
-    Ledger1798502400000,
+    Ledger1798502400000, Sync1798588800000,
   ],
 });
 

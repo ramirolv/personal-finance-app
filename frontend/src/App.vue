@@ -11,11 +11,12 @@ import {
   LogOut,
 } from '@lucide/vue';
 import { useFinance } from './stores/finance';
-import { api, ApiError } from './services/api';
+import { copies, type Identity } from './services/vault';
+import { api, ApiError, local, activate, closeVault, sync } from './services/api';
 import { Button } from './components/ui';
 const Profile = defineAsyncComponent(() => import('./components/Profile.vue'));
 const profile = ref(false);
-const me = ref<{ username: string; role: string }>();
+const me = ref<Identity>();
 const Editor = defineAsyncComponent(() => import('./components/Editor.vue'));
 const store = useFinance();
 const links = [
@@ -25,8 +26,42 @@ const links = [
   ['/archivos', 'Archivos', Files],
 ] as const;
 const setup = ref<{ pending: boolean; requiresCode: boolean }>();
-const phase = ref<'checking' | 'access' | 'ready' | 'unavailable'>('checking');
+const phase = ref<'checking' | 'access' | 'ready' | 'unlock' | 'unavailable'>('checking');
 let revision = 0;
+const available = ref<string[]>([]),
+  selected = ref(''),
+  confirmDiscard = ref(false);
+let verified: Identity | undefined;
+async function unlock(event: Event) {
+  const attempt = ++revision;
+  pending.value = true;
+  error.value = '';
+  try {
+    const form = event.target as HTMLFormElement;
+    const identity = await activate(selected.value, String(new FormData(form).get('key')));
+    if (attempt !== revision) return;
+    form.reset();
+    await enter(verified ?? identity, attempt);
+    if (attempt === revision) void sync();
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    if (attempt === revision) pending.value = false;
+  }
+}
+async function enter(identity: Identity, attempt: number) {
+  await store.load();
+  if (attempt !== revision) return;
+  me.value = identity;
+  phase.value = 'ready';
+}
+window.addEventListener('ledger-refresh', async () => {
+  const attempt = revision;
+  if (phase.value !== 'ready') return;
+  await store.load();
+  if (attempt === revision) store.revision++;
+});
+
 const pending = ref(true),
   error = ref(''),
   offline = ref(!navigator.onLine);
@@ -40,6 +75,9 @@ async function logoutSafe() {
 }
 function lock() {
   revision++;
+  closeVault();
+  verified = undefined;
+  confirmDiscard.value = false;
   pending.value = false;
   phase.value = 'access';
   setup.value = { pending: false, requiresCode: false };
@@ -68,6 +106,8 @@ async function start(event?: Event) {
   error.value = '';
   if (!event) phase.value = 'checking';
   try {
+    available.value = await copies().catch(() => []);
+    if (attempt !== revision) return;
     if (event) {
       const form = event.target as HTMLFormElement;
       const data = new FormData(form);
@@ -88,9 +128,16 @@ async function start(event?: Event) {
     }
     let identity;
     try {
-      identity = await api<{ username: string; role: string }>('/auth/me');
+      identity = await api<Identity>('/auth/me');
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401)) throw e;
+      if (!(e instanceof ApiError && e.status === 401)) {
+        if (attempt !== revision) return;
+        if (!available.value.length || event || (e instanceof ApiError && e.status < 500)) throw e;
+        verified = undefined;
+        selected.value = available.value[0];
+        phase.value = 'unlock';
+        return;
+      }
       const status = await api<{ pending: boolean; requiresCode: boolean }>('/auth/setup');
       if (attempt !== revision) return;
       setup.value = status;
@@ -100,10 +147,13 @@ async function start(event?: Event) {
       return;
     }
     if (attempt !== revision) return;
-    await store.load();
-    if (attempt !== revision) return;
-    me.value = identity;
-    phase.value = 'ready';
+    if (available.value.includes(identity.id)) {
+      selected.value = identity.id;
+      verified = identity;
+      phase.value = 'unlock';
+      return;
+    }
+    await enter(identity, attempt);
   } catch (e) {
     if (attempt !== revision) return;
     if (e instanceof ApiError && e.status === 409 && setup.value) setup.value.pending = false;
@@ -134,8 +184,12 @@ watch(
 void start();
 </script>
 <template>
-  <p v-if="offline" role="status" class="bg-amber-100 text-amber-950 text-center p-2">
-    Sin conexión. Los datos requieren internet.
+  <p
+    v-if="offline && !local.active"
+    role="status"
+    class="bg-amber-100 text-amber-950 text-center p-2"
+  >
+    Sin conexión. Para abrir datos locales necesitas una copia en este dispositivo.
   </p>
   <div v-if="phase === 'checking' || phase === 'unavailable'" class="launch">
     <strong class="brand">Finanzas</strong>
@@ -146,6 +200,34 @@ void start();
       <p role="status">No pudimos abrir tus datos. Comprueba la conexión.</p>
       <Button @click="start()">Reintentar</Button>
     </template>
+  </div>
+  <div v-else-if="phase === 'unlock'" class="access">
+    <form
+      v-validate
+      class="panel grid gap-5 w-full max-w-sm"
+      @submit.prevent="unlock"
+      method="post"
+    >
+      <strong class="brand">Finanzas</strong>
+      <h2>Desbloquear copia local</h2>
+      <p v-if="verified">{{ verified.username }}</p>
+      <label v-else-if="available.length > 1"
+        >Copia<select v-model="selected">
+          <option v-for="(id, i) in available" :key="id" :value="id">
+            Copia {{ i + 1 }} · {{ id.slice(0, 6) }}
+          </option>
+        </select></label
+      >
+      <label
+        >Clave de este dispositivo<input type="password" name="key" required autocomplete="off"
+      /></label>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <Button type="submit" :disabled="pending">{{ pending ? 'Abriendo…' : 'Desbloquear' }}</Button>
+      <button type="button" v-if="verified" :disabled="pending" @click="logoutSafe">
+        Cerrar sesión
+      </button>
+      <button type="button" v-else :disabled="pending" @click="start()">Reintentar conexión</button>
+    </form>
   </div>
   <div v-else-if="phase === 'access'" class="access">
     <form
@@ -245,7 +327,53 @@ void start();
         lock();
       "
     />
-    <main><RouterView /></main>
+    <main>
+      <section
+        v-if="local.active && (offline || local.count || local.issue || local.syncing)"
+        class="panel mb-3 grid gap-2 text-sm"
+        role="status"
+      >
+        <strong
+          >{{
+            offline
+              ? 'Sin conexión · Guardado en este dispositivo'
+              : local.syncing
+                ? 'Sincronizando…'
+                : 'Copia local'
+          }}
+          · Pendientes: {{ local.count }}</strong
+        >
+        <p v-if="local.issue">{{ local.issue }}</p>
+        <button v-if="!offline && !local.syncing" @click="sync()">Sincronizar ahora</button>
+        <template v-if="local.conflict && !offline && !local.syncing">
+          <button v-if="!confirmDiscard" @click="confirmDiscard = true">
+            Descartar cambios pendientes…
+          </button>
+          <template v-else>
+            <p>
+              Se perderán todos los cambios que el servidor aún no recibió. Los ya aceptados se
+              conservarán.
+            </p>
+            <button @click="confirmDiscard = false">Cancelar</button>
+            <button
+              @click="
+                confirmDiscard = false;
+                sync(true);
+              "
+            >
+              Descartar y recuperar datos del servidor
+            </button>
+          </template>
+        </template>
+      </section>
+      <p
+        v-if="$route.path === '/archivos' && (offline || local.count || local.stale)"
+        class="panel"
+      >
+        Para usar archivos, conéctate y sincroniza los cambios.
+      </p>
+      <RouterView v-else />
+    </main>
     <Editor v-if="store.editor" :editor="store.editor" />
     <p role="status" class="toast" v-if="store.notice && !store.editor">{{ store.notice }}</p>
   </div>

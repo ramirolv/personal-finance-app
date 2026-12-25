@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { X } from '@lucide/vue';
-import { api } from '../services/api';
+import { api, activate, disable, local } from '../services/api';
 interface User {
   id: string;
   username: string;
   role: string;
   enabled: boolean;
 }
-const props = defineProps<{ me: { username: string; role: string } }>();
+const props = defineProps<{ me: { id: string; username: string; role: string } }>();
 const emit = defineEmits(['close', 'expired']);
 const dialog = ref<HTMLDialogElement>(),
   users = ref<User[]>([]),
@@ -31,8 +31,18 @@ async function list() {
 }
 onMounted(() => {
   dialog.value?.showModal();
-  if (props.me.role === 'admin') void perform(list);
+  if (navigator.onLine && props.me.role === 'admin') void perform(list);
 });
+function enable(event: Event) {
+  const form = event.target as HTMLFormElement;
+  const values = new FormData(form);
+  void perform(async () => {
+    if (values.get('key') !== values.get('repeat')) throw Error('Las claves no coinciden.');
+    await activate(props.me.id, String(values.get('key')), props.me);
+    form.reset();
+    window.dispatchEvent(new Event('ledger-refresh'));
+  });
+}
 function submit(event: Event, create: boolean) {
   const form = event.target as HTMLFormElement;
   void perform(async () => {
@@ -61,6 +71,47 @@ function toggle(user: User) {
     </div>
     <small>{{ me.role === 'admin' ? 'Administrador' : 'Usuario' }}</small>
     <p v-if="error" role="alert">{{ error }}</p>
+    <details class="mt-4">
+      <summary>Uso sin conexión</summary>
+      <div v-if="local.active" class="grid gap-3">
+        <p>Copia cifrada activa en este dispositivo. Cambios pendientes: {{ local.count }}.</p>
+        <button
+          :disabled="busy || local.syncing || !!local.count || local.stale"
+          @click="perform(disable)"
+        >
+          Eliminar copia del dispositivo
+        </button>
+      </div>
+      <form v-else v-validate class="grid gap-3" @submit.prevent="enable">
+        <p>
+          Guarda el historial en este dispositivo privado. Usa una clave local distinta de tu
+          contraseña. Si la pierdes o borras los datos del navegador, perderás los cambios sin
+          sincronizar.
+        </p>
+        <label
+          >Clave local<input
+            name="key"
+            type="password"
+            autocomplete="new-password"
+            required
+            minlength="12"
+            maxlength="256"
+          /><small>Mínimo 12 caracteres.</small></label
+        >
+        <label
+          >Repetir clave<input
+            name="repeat"
+            type="password"
+            autocomplete="new-password"
+            required
+            minlength="12"
+            maxlength="256"
+        /></label>
+        <button :disabled="busy" type="submit">
+          {{ busy ? 'Preparando…' : 'Activar en este dispositivo' }}
+        </button>
+      </form>
+    </details>
     <details class="mt-4">
       <summary>Cambiar contraseña</summary>
       <form v-validate class="grid gap-3" method="post" @submit.prevent="submit($event, false)">

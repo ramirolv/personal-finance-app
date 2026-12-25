@@ -105,7 +105,13 @@ export class AccountsService {
     }));
   }
 
-  async create(dto: CreateAccountDto) {
+  async create(dto: CreateAccountDto, id?: string) {
+    if (id) {
+      await this.accounts.insert({ ownerId: owner(), id, name: dto.name, type: dto.type,
+        currency: dto.currency ?? this.defaultCurrency, initialBalance: parseBalance(dto.initialBalance ?? 0)
+      }).catch(duplicateName);
+      return this.view(id);
+    }
     const saved = await this.accounts
       .save(
         this.accounts.create({

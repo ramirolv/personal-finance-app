@@ -55,7 +55,7 @@ export class TxQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
 }
 
-const view = (t: Transaction) => ({
+export const view = (t: Transaction) => ({
   id: t.id,
   type: t.type,
   date: t.date,
@@ -124,7 +124,11 @@ export class TransactionsService {
     return { items: entities.slice(0, limit).map(view), total, page, limit, nextCursor };
   }
 
-  async create(input: TxInput) {
+  async create(input: TxInput, id?: string) {
+    if (id) {
+      await this.txs.insert({ ...(await this.validate(input)), ownerId: owner(), id });
+      return view(await this.txs.findOneByOrFail({ id, ownerId: owner() }));
+    }
     const saved = await this.txs.save(
       this.txs.create({ ...(await this.validate(input)), ownerId: owner() }),
     );

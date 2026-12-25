@@ -43,3 +43,12 @@ export class Ledger1798502400000 implements MigrationInterface {
     throw new Error('Restaura el respaldo para preservar los ajustes históricos.');
   }
 }
+
+export class Sync1798588800000 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query('CREATE TABLE sync_receipts(owner_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE, op_id uuid NOT NULL, PRIMARY KEY(owner_id,op_id))');
+  }
+  async down(q: QueryRunner) {
+    await q.query('DROP TABLE sync_receipts');
+  }
+}
