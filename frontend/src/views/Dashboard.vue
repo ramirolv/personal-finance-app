@@ -7,7 +7,7 @@ import { ArrowDownLeft, ArrowUpRight, Wallet } from '@lucide/vue';
 import { useCategories } from '../stores/categories';
 import { useFinance } from '../stores/finance';
 import { api } from '../services/api';
-import { balanceText, money, today, type Account, type Summary } from '../types';
+import { balanceText, money, today, tone, type Account, type Summary } from '../types';
 
 const drafts = useDrafts();
 const preferences = useSettings();
@@ -99,7 +99,9 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
     <template v-else-if="data">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="hero col-span-2 row-span-2">
-          <span>{{ heading }}</span><strong>{{ fmt(data.balance) }}</strong>
+          <span>{{ heading }}</span><strong :class="tone(data.balance)">{{
+            fmt(data.balance)
+          }}</strong>
           <span v-if="owes" class="text-sm">Ya descontamos lo que debes en tarjetas</span>
         </div>
         <div class="panel metric">
@@ -123,7 +125,9 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
           v-for="a in accounts.filter((a) => a.currency === currency)"
           :key="a.id"
           ><Wallet /><b>{{ a.name }}</b
-          ><strong class="ml-auto text-right">{{ balanceText(a.balance, a) }}</strong></RouterLink
+          ><strong class="ml-auto text-right" :class="tone(a.balance)">{{
+            balanceText(a.balance, a)
+          }}</strong></RouterLink
         >
         <p v-if="!accounts.some((a) => a.currency === currency)">
           No hay cuentas activas en esta moneda.

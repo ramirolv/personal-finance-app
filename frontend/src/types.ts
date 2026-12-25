@@ -93,6 +93,8 @@ export interface Summary {
 }
 export const money = (value: string, currency = 'GTQ') =>
   new Intl.NumberFormat('es-GT', { style: 'currency', currency }).format(Number(value));
+/** Clase para distinguir en rojo lo que está por debajo de cero. */
+export const tone = (value: string) => (Number(value) < 0 ? 'negative' : undefined);
 /** En una tarjeta el saldo negativo es deuda: se dice con palabras en lugar de un signo. */
 export function balanceText(value: string, account?: { type: string; currency: string }) {
   if (account?.type !== 'credit') return money(value, account?.currency);

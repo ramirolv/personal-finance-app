@@ -249,11 +249,17 @@ section {
   min-height: 146px;
   padding: 22px;
 }
+.negative {
+  color: var(--red);
+}
 .hero strong {
   font-size: clamp(1.75rem, 8vw, 2.625rem);
   color: #d4ff93;
   letter-spacing: -0.05em;
   line-height: 1.15;
+}
+.hero strong.negative {
+  color: #ffb3a0;
 }
 .metric strong {
   display: block;

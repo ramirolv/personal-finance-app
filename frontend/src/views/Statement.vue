@@ -7,7 +7,7 @@ import { useInfiniteScroll } from '../composables/useInfiniteScroll';
 import { useAccounts } from '../stores/accounts';
 import { useCategories } from '../stores/categories';
 import { useFinance } from '../stores/finance';
-import { balanceText, money, today, types, type Entry } from '../types';
+import { balanceText, money, today, tone, types, type Entry } from '../types';
 
 const route = useRoute();
 const store = useAccounts();
@@ -95,7 +95,7 @@ const day = (date: string) =>
     </div>
     <div v-if="account" class="hero">
       <span>{{ account.type === 'credit' ? 'Tu tarjeta hoy' : 'Tienes hoy' }}</span>
-      <strong>{{ balance(account.balance) }}</strong>
+      <strong :class="tone(account.balance)">{{ balance(account.balance) }}</strong>
     </div>
     <article class="panel">
       <h2>Estado de cuenta</h2>
@@ -117,8 +117,12 @@ const day = (date: string) =>
             >
           </div>
           <small class="running">
-            <span>Antes: {{ balance(e.previous) }}</span>
-            <span>Después: {{ balance(e.balance) }}</span>
+            <span
+              >Antes: <span :class="tone(e.previous)">{{ balance(e.previous) }}</span></span
+            >
+            <span
+              >Después: <span :class="tone(e.balance)">{{ balance(e.balance) }}</span></span
+            >
           </small>
         </li>
       </ul>
@@ -126,7 +130,8 @@ const day = (date: string) =>
       <p v-else-if="loading" role="status">Cargando estado de cuenta…</p>
       <button v-else-if="more" ref="sentinel" class="w-full" @click="load">Cargar más</button>
       <div v-else class="line opening">
-        <b>Saldo inicial</b><strong class="text-right">{{ balance(initial) }}</strong>
+        <b>Saldo inicial</b
+        ><strong class="text-right" :class="tone(initial)">{{ balance(initial) }}</strong>
       </div>
     </article>
   </section>

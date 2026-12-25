@@ -6,7 +6,7 @@ import { ref } from 'vue';
 import { CreditCard, Ellipsis, Plus, Wallet, X } from '@lucide/vue';
 import { useAccounts } from '../stores/accounts';
 import { useFinance } from '../stores/finance';
-import { balanceText, money, kinds, type Account } from '../types';
+import { balanceText, money, kinds, tone, type Account } from '../types';
 
 const drafts = useDrafts();
 const preferences = useSettings();
@@ -53,7 +53,7 @@ function edit(a: Account) {
               >{{ kinds[a.type] }} · {{ a.currency }}{{ a.archived ? ' · Archivada' : '' }}</small
             ></span
           >
-          <strong>{{ balanceText(a.balance, a) }}</strong>
+          <strong :class="tone(a.balance)">{{ balanceText(a.balance, a) }}</strong>
         </RouterLink>
         <button :aria-label="'Más opciones de ' + a.name" @click="openMenu(a)"><Ellipsis /></button>
       </div>
@@ -81,15 +81,20 @@ function edit(a: Account) {
     <dialog ref="historyDialog" aria-label="Historial de ajustes">
       <template v-if="selected"
         ><h2>Ajustes · {{ selected.name }}</h2>
-        <p>Saldo inicial: {{ balanceText(selected.initialBalance, selected) }}</p>
+        <p>
+          Saldo inicial:
+          <span :class="tone(selected.initialBalance)">{{
+            balanceText(selected.initialBalance, selected)
+          }}</span>
+        </p>
         <p v-if="!history.length" class="my-4">No hay ajustes registrados.</p>
         <div v-for="h in history" :key="h.date" class="my-4">
           <small>{{
             new Date(h.date).toLocaleString('es-GT', { timeZone: preferences.settings?.timeZone })
           }}</small>
           <strong
-            >{{ money(h.previous, selected.currency) }} →
-            {{ money(h.target, selected.currency) }}</strong
+            ><span :class="tone(h.previous)">{{ money(h.previous, selected.currency) }}</span> →
+            <span :class="tone(h.target)">{{ money(h.target, selected.currency) }}</span></strong
           >
           <p>{{ h.reason }}</p>
         </div></template
