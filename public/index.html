@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Finanzas</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Finanzas</h1>
+    <nav>
+      <button data-tab="resumen" aria-current="page">Resumen</button>
+      <button data-tab="movimientos">Movimientos</button>
+      <button data-tab="cuentas">Cuentas</button>
+      <button data-tab="csv">CSV</button>
+    </nav>
+  </header>
+  <p id="message" role="status" hidden></p>
+  <main>
+    <section id="resumen">
+      <div class="filters">
+        <label>Mes <input type="month" id="month"></label>
+        <label>Moneda <select id="currency"></select></label>
+      </div>
+      <div class="tiles">
+        <div class="tile"><span>Saldo total</span><strong id="t-balance">—</strong></div>
+        <div class="tile"><span>Ingresos del mes</span><strong id="t-income">—</strong></div>
+        <div class="tile"><span>Gastos del mes</span><strong id="t-expense">—</strong></div>
+        <div class="tile"><span>Balance del mes</span><strong id="t-net">—</strong></div>
+      </div>
+      <div class="grid">
+        <article>
+          <h2>Ingresos y gastos, últimos 6 meses</h2>
+          <p class="legend"><i class="income"></i>Ingresos <i class="expense"></i>Gastos</p>
+          <div id="trend" class="trend" aria-hidden="true"></div>
+          <details><summary>Ver tabla</summary><table id="trend-table"></table></details>
+        </article>
+        <article>
+          <h2>Gastos por categoría</h2>
+          <div id="categories"></div>
+        </article>
+      </div>
+      <article><h2>Saldos por cuenta</h2><table id="balances"></table></article>
+    </section>
+
+    <section id="movimientos" hidden>
+      <article>
+        <h2 id="tx-title">Nuevo movimiento</h2>
+        <form id="tx-form">
+          <label>Tipo <select name="type">
+            <option value="expense">Gasto</option>
+            <option value="income">Ingreso</option>
+            <option value="transfer">Transferencia</option>
+          </select></label>
+          <label>Fecha <input type="date" name="date" required></label>
+          <label>Cuenta <select name="accountId" required></select></label>
+          <label data-transfer>Cuenta destino <select name="destinationAccountId"></select></label>
+          <label>Monto <input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label data-fx>Monto recibido <input name="destinationAmount" type="number" step="0.01" min="0.01"></label>
+          <label>Categoría <input name="category" maxlength="60" list="category-list"></label>
+          <label class="wide">Descripción <input name="description" maxlength="250"></label>
+          <datalist id="category-list"></datalist>
+          <div class="actions">
+            <button type="submit" class="primary">Guardar</button>
+            <button type="button" id="tx-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+      </article>
+      <article>
+        <form id="tx-filters" class="filters">
+          <label>Cuenta <select name="accountId"></select></label>
+          <label>Tipo <select name="type">
+            <option value="">Todos</option><option value="expense">Gastos</option>
+            <option value="income">Ingresos</option><option value="transfer">Transferencias</option>
+          </select></label>
+          <label>Desde <input type="date" name="from"></label>
+          <label>Hasta <input type="date" name="to"></label>
+          <label>Buscar <input type="search" name="q" maxlength="100"></label>
+        </form>
+        <div class="scroll"><table id="tx-table"></table></div>
+        <div class="pager">
+          <button id="prev">Anterior</button><span id="page-info"></span><button id="next">Siguiente</button>
+        </div>
+      </article>
+    </section>
+
+    <section id="cuentas" hidden>
+      <article>
+        <h2 id="acc-title">Nueva cuenta</h2>
+        <form id="acc-form">
+          <label>Nombre <input name="name" maxlength="80" required></label>
+          <label>Tipo <select name="type">
+            <option value="bank">Banco</option><option value="savings">Ahorro</option>
+            <option value="cash">Efectivo</option><option value="credit">Tarjeta de crédito</option>
+            <option value="other">Otra</option>
+          </select></label>
+          <label>Moneda <input name="currency" value="GTQ" pattern="[A-Z]{3}" maxlength="3" required></label>
+          <label>Saldo inicial <input name="initialBalance" type="number" step="0.01" value="0" required></label>
+          <div class="actions">
+            <button type="submit" class="primary">Guardar</button>
+            <button type="button" id="acc-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+      </article>
+      <article><div class="scroll"><table id="acc-table"></table></div></article>
+    </section>
+
+    <section id="csv" hidden>
+      <article>
+        <h2>Exportar</h2>
+        <p><a class="button" href="/api/csv/export" download>Descargar movimientos.csv</a></p>
+      </article>
+      <article>
+        <h2>Importar</h2>
+        <p>Columnas: <code>id, fecha, tipo, cuenta, cuenta_destino, monto, monto_destino, categoria, descripcion</code>.
+          Obligatorias: fecha, tipo, cuenta y monto. Las cuentas deben existir antes.</p>
+        <p><code>tipo</code> es gasto, ingreso o transferencia; la fecha va como AAAA-MM-DD y el decimal con punto.</p>
+        <form id="csv-form">
+          <label>Archivo <input type="file" name="file" accept=".csv,text/csv" required></label>
+          <div class="actions">
+            <button type="submit" value="check">Validar sin guardar</button>
+            <button type="submit" value="import" class="primary">Importar</button>
+          </div>
+        </form>
+        <ul id="csv-errors"></ul>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

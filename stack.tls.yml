@@ -1,0 +1,27 @@
+# HTTPS automático con Caddy. Requiere DOMAIN apuntando al servidor y puertos 80/443 libres.
+services:
+  api:
+    networks: [backend, frontend]
+
+  proxy:
+    image: caddy:2-alpine
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to api:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    networks: [frontend]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.finanzas.db == true]
+      restart_policy:
+        condition: any
+
+networks:
+  frontend:
+    driver: overlay
+
+volumes:
+  caddy_data:

@@ -1,2 +1,151 @@
-# personal-finance-app
-App web for personal finance
+# Finanzas
+
+Control de gastos, ingresos y transferencias entre cuentas. NestJS 12 + PostgreSQL 17, para Docker Swarm.
+
+## Desplegar
+
+```bash
+docker swarm init                                        # solo la primera vez
+./deploy/deploy.sh                                       # http://servidor:3000
+DOMAIN=finanzas.ejemplo.com ./deploy/deploy.sh           # HTTPS automático
+```
+
+La primera vez se muestran el usuario y la contraseña. **Guárdalos.**
+
+> Sin `DOMAIN` el tráfico va en HTTP y la contraseña viaja sin cifrar. El puerto que
+> publica Swarm queda abierto en todas las interfaces: úsalo solo en una red de confianza.
+
+Con varios nodos usa un registro: `IMAGE=registro.ejemplo.com/finanzas:1.0 ./deploy/deploy.sh`.
+La base de datos queda fijada al nodo con la etiqueta `finanzas.db=true`.
+Para actualizar, vuelve a ejecutar el mismo comando (con el mismo `DOMAIN` y demás variables).
+
+Variables configurables: `DB_HOST` (por defecto `db`), `DB_PORT` (`5432`), `DB_NAME` (`finanzas`),
+`DB_USER` (`finanzas`), `APP_USER`, `APP_PASSWORD` (solo al crear el secreto), `DEFAULT_CURRENCY` y
+`PUBLISH_PORT`. En los despliegues incluidos, `DB_NAME`, `DB_USER` y `DB_PORT` también configuran
+el contenedor PostgreSQL. `DB_PASSWORD` se gestiona como secreto en Swarm.
+PostgreSQL solo aplica `DB_NAME` y `DB_USER` al inicializar un volumen vacío; para cambiar esos
+valores en una instalación existente, hay que migrar la base y sus credenciales dentro de PostgreSQL.
+
+Copia [`.env.example`](.env.example) a `.env` para tener la lista de variables a mano. Compose carga `.env` automáticamente. Antes de usarlo, cambia las contraseñas de ejemplo; para desarrollo local define además `DB_HOST=localhost` en tu entorno.
+
+## Dokploy
+
+Sube el proyecto a un repositorio Git (privado) y crea en Dokploy un servicio **Compose**.
+
+| | Docker Compose (un servidor) | Stack (Swarm) |
+|---|---|---|
+| Compose Path | `./docker-compose.dokploy.yml` | `./stack.dokploy.yml` |
+| Imagen | la construye Dokploy | publícala antes en un registro |
+| Variables | `DB_PASSWORD`, `APP_PASSWORD` | las mismas y `IMAGE` |
+
+En Dokploy también puedes definir `DB_HOST` (por defecto `finanzas-db`), `DB_PORT` (`5432`),
+`DB_NAME` (`finanzas`), `DB_USER` (`finanzas`), `APP_USER` y `DEFAULT_CURRENCY`. En ambos modos,
+`DB_NAME`, `DB_USER` y `DB_PORT` se aplican al servicio PostgreSQL incluido. Si conectas una base
+externa, define `DB_HOST` y los parámetros `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` para esa base.
+
+1. En *Environment* define las variables. Usa contraseñas largas distintas (`openssl rand -hex 24`).
+2. En *Domains* añade tu dominio: servicio `api`, puerto `3000`, HTTPS con Let's Encrypt.
+3. Pulsa *Deploy*.
+
+Para Stack: `docker build -t ghcr.io/USUARIO/finanzas:1.0 . && docker push ghcr.io/USUARIO/finanzas:1.0`,
+registra las credenciales en Dokploy si la imagen es privada y marca el nodo de la base:
+`docker node update --label-add finanzas.db=true NODO`.
+
+No uses `deploy/deploy.sh` ni `deploy/backup.sh` con Dokploy. Cambiar `DB_PASSWORD` después del
+primer despliegue no cambia la contraseña ya guardada en PostgreSQL. Respaldo manual:
+
+```bash
+docker exec $(docker ps -qf name=finanzas-db | head -n1) pg_dump -U finanzas finanzas | gzip > finanzas.sql.gz
+```
+
+## Desarrollo
+
+Necesitas Node 22+ y PostgreSQL.
+
+```bash
+npm ci
+DB_PASSWORD=finanzas APP_PASSWORD=cambiame-ya npm run dev
+# Pruebas: usan la base finanzas_test y BORRAN sus tablas
+npm test
+```
+
+Para cargar un `.env` en desarrollo local, expórtalo en la terminal antes de iniciar la app:
+
+```bash
+set -a
+source .env
+set +a
+export DB_HOST=localhost
+npm run dev
+```
+
+## Reglas
+
+- Montos en centavos enteros; máximo 2 decimales.
+- El saldo se calcula: saldo inicial + ingresos − gastos ± transferencias.
+- Entre monedas distintas, la transferencia pide el monto recibido. No hay conversión automática.
+- El dashboard muestra cada moneda por separado. Las transferencias no cuentan como ingreso ni gasto.
+- La moneda de una cuenta no cambia. Una cuenta con movimientos se archiva, no se borra.
+- En tarjetas de crédito, el saldo negativo es deuda; el pago es una transferencia hacia la tarjeta.
+
+## CSV
+
+Columnas: `id,fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion`
+
+```csv
+fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
+2026-12-01,ingreso,Banco,,8500.00,,Salario,Diciembre
+2026-12-02,gasto,Efectivo,,45.50,,Comida,Almuerzo
+2026-12-03,transferencia,Banco,Efectivo,500.00,,,Retiro
+```
+
+- Delimitador `,` o `;`, UTF-8, decimal con punto, sin separador de miles.
+- Las cuentas deben existir. La importación es todo o nada.
+- Una fila cuyo `id` ya existe se **omite** (no se actualiza). Las filas sin `id` siempre
+  se insertan: importar dos veces el mismo archivo sin ids las duplica.
+- Al exportar, los textos que empiezan con `= + - @` llevan un `'` para que Excel no los ejecute.
+- El CSV contiene movimientos, no cuentas ni saldos iniciales: no sustituye al respaldo.
+
+## API
+
+Autenticación Basic. Toda escritura necesita además el header `X-Requested-With`.
+
+| Método | Ruta | |
+|---|---|---|
+| GET, POST | `/api/accounts` | listar, crear |
+| PATCH, DELETE | `/api/accounts/:id` | editar/archivar, borrar |
+| GET, POST | `/api/transactions` | filtros: `accountId,type,from,to,q,page,limit` |
+| PUT, DELETE | `/api/transactions/:id` | |
+| GET | `/api/dashboard?month=2026-12` | |
+| GET | `/api/csv/export` | |
+| POST | `/api/csv/import?dryRun=true` | multipart, campo `file` |
+| GET | `/health` | sin autenticación |
+
+```bash
+curl -u admin:CONTRASEÑA -H 'X-Requested-With: curl' -H 'Content-Type: application/json' \
+  -d '{"name":"Banco","type":"bank","initialBalance":"1000"}' http://localhost:3000/api/accounts
+```
+
+## Respaldo y restauración
+
+```bash
+./deploy/backup.sh        # crea backups/finanzas-FECHA.sql.gz
+docker service scale finanzas_api=0
+gunzip -c backups/ARCHIVO.sql.gz | docker exec -i $(docker ps -qf name=finanzas_db) psql -U finanzas -v ON_ERROR_STOP=1 finanzas
+docker service scale finanzas_api=2
+```
+
+Copia los respaldos fuera del servidor.
+
+## Cambiar la contraseña
+
+Los secretos de Swarm no se editan: elimina el stack (los datos quedan en el volumen),
+borra el secreto y vuelve a desplegar.
+
+```bash
+docker stack rm finanzas
+docker secret rm finanzas_app_password
+APP_PASSWORD='nueva-contraseña' ./deploy/deploy.sh
+```
+
+No borres `finanzas_db_password`: la base ya quedó creada con esa contraseña.

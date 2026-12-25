@@ -1,0 +1,59 @@
+# Dokploy, tipo "Stack" (Swarm): necesita la imagen ya publicada en un registro.
+services:
+  api:
+    image: ${IMAGE:?Define IMAGE}
+    environment:
+      DB_HOST: ${DB_HOST:-finanzas-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-finanzas}
+      DB_USER: ${DB_USER:-finanzas}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      APP_USER: ${APP_USER:-admin}
+      APP_PASSWORD: ${APP_PASSWORD:?Define APP_PASSWORD}
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-GTQ}
+    networks: [backend, dokploy-network]
+    deploy:
+      replicas: 2
+      update_config:
+        order: start-first
+        failure_action: rollback
+        monitor: 30s
+      restart_policy:
+        condition: any
+        delay: 5s
+      labels:
+        traefik.swarm.network: dokploy-network
+
+  finanzas-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-finanzas}
+      POSTGRES_USER: ${DB_USER:-finanzas}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+    command: ["postgres", "-p", "${DB_PORT:-5432}"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -p ${DB_PORT:-5432} -U ${DB_USER:-finanzas} -d ${DB_NAME:-finanzas}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.finanzas.db == true]
+      update_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+        delay: 5s
+
+networks:
+  backend:
+    driver: overlay
+    internal: true
+  dokploy-network:
+    external: true
+
+volumes:
+  pgdata:

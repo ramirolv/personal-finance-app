@@ -1,0 +1,46 @@
+# Dokploy, tipo "Docker Compose": construye la imagen desde el repositorio.
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST:-finanzas-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-finanzas}
+      DB_USER: ${DB_USER:-finanzas}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      APP_USER: ${APP_USER:-admin}
+      APP_PASSWORD: ${APP_PASSWORD:?Define APP_PASSWORD}
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-GTQ}
+    depends_on:
+      finanzas-db:
+        condition: service_healthy
+    networks: [backend, dokploy-network]
+    labels:
+      traefik.docker.network: dokploy-network
+
+  # Nombre propio: "db" podría chocar con otros servicios en dokploy-network
+  finanzas-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-finanzas}
+      POSTGRES_USER: ${DB_USER:-finanzas}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+    command: ["postgres", "-p", "${DB_PORT:-5432}"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -p ${DB_PORT:-5432} -U ${DB_USER:-finanzas} -d ${DB_NAME:-finanzas}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  backend:
+    internal: true
+  dokploy-network:
+    external: true
+
+volumes:
+  pgdata:

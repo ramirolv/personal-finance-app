@@ -1,0 +1,65 @@
+# Base. No publica puertos: combínalo con stack.local.yml o stack.tls.yml.
+services:
+  api:
+    image: ${IMAGE:-finanzas:latest}
+    environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-finanzas}
+      DB_USER: ${DB_USER:-finanzas}
+      DB_PASSWORD_FILE: /run/secrets/finanzas_db_password
+      APP_USER: ${APP_USER:-admin}
+      APP_PASSWORD_FILE: /run/secrets/finanzas_app_password
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-GTQ}
+    secrets: [finanzas_db_password, finanzas_app_password]
+    networks: [backend]
+    deploy:
+      replicas: 2
+      update_config:
+        order: start-first
+        failure_action: rollback
+        monitor: 30s
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits: { cpus: "1", memory: 384M }
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-finanzas}
+      POSTGRES_USER: ${DB_USER:-finanzas}
+      POSTGRES_PASSWORD_FILE: /run/secrets/finanzas_db_password
+    command: ["postgres", "-p", "${DB_PORT:-5432}"]
+    secrets: [finanzas_db_password]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -p ${DB_PORT:-5432} -U ${DB_USER:-finanzas} -d ${DB_NAME:-finanzas}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.finanzas.db == true] # el volumen vive en ese nodo
+      update_config:
+        order: stop-first # nunca dos Postgres sobre el mismo volumen
+      restart_policy:
+        condition: any
+        delay: 5s
+
+networks:
+  backend:
+    driver: overlay
+    internal: true
+
+volumes:
+  pgdata:
+
+secrets:
+  finanzas_db_password:
+    external: true
+  finanzas_app_password:
+    external: true

@@ -1,0 +1,10 @@
+# HTTP en el puerto 3000. Solo para una red privada o detrás de tu propio proxy HTTPS.
+services:
+  api:
+    ports:
+      - "${PUBLISH_PORT:-3000}:3000"
+    networks: [backend, frontend]
+
+networks:
+  frontend:
+    driver: overlay
