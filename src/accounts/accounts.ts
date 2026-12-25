@@ -85,7 +85,7 @@ export class AccountsService {
       FROM accounts a
       LEFT JOIN (
         SELECT account_id, SUM(delta) AS total FROM (
-          SELECT account_id, CASE WHEN type = 'income' THEN amount ELSE -amount END AS delta FROM transactions WHERE owner_id=$1 AND date<=$2
+          SELECT account_id, amount AS delta FROM transactions WHERE owner_id=$1 AND date<=$2
           UNION ALL
           SELECT destination_account_id, destination_amount FROM transactions WHERE owner_id=$1 AND type = 'transfer' AND date<=$2
           UNION ALL SELECT account_id,target-previous FROM balance_adjustments WHERE owner_id=$1 AND effective_date<=$2

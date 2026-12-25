@@ -25,7 +25,7 @@ export class DashboardService {
 
     const flows: any[] = await this.db.query(
       `
-      SELECT a.currency, to_char(t.date, 'YYYY-MM') AS month, t.type, SUM(t.amount) AS total
+      SELECT a.currency, to_char(t.date, 'YYYY-MM') AS month, t.type, SUM(ABS(t.amount)) AS total
       FROM transactions t JOIN accounts a ON a.id = t.account_id
       WHERE t.owner_id=$2 AND t.date<=$3 AND t.type <> 'transfer'
         AND t.date >= $1::date - interval '5 months' AND t.date < $1::date + interval '1 month'
@@ -35,7 +35,7 @@ export class DashboardService {
 
     const categories: any[] = await this.db.query(
       `
-      SELECT a.currency, COALESCE(NULLIF(t.category, ''), 'Sin categoría') AS category, SUM(t.amount) AS total
+      SELECT a.currency, COALESCE(NULLIF(t.category, ''), 'Sin categoría') AS category, SUM(ABS(t.amount)) AS total
       FROM transactions t JOIN accounts a ON a.id = t.account_id
       WHERE t.owner_id=$2 AND t.date<=$3 AND t.type = 'expense' AND t.date >= $1::date AND t.date < $1::date + interval '1 month'
       GROUP BY 1, 2 ORDER BY total DESC, category`,

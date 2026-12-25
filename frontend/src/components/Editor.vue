@@ -120,18 +120,20 @@ async function save(event: Event) {
       </template>
       <template v-else>
         <label class="text-center"
-          >Monto<input
+          >Monto
+          <input
             class="amount"
             name="amount"
             v-model="amount"
             type="number"
             inputmode="decimal"
-            min="0.01"
             step="0.01"
-            placeholder="0.00"
+            :placeholder="type === 'income' ? '0.00' : '-0.00'"
             required
             autofocus
         /></label>
+        <small v-if="type === 'expense'">Los gastos se registran como monto negativo.</small>
+        <small v-else-if="type === 'transfer'">En transferencias, el monto de origen se registra como negativo.</small>
         <div class="grid grid-cols-2 gap-3">
           <PickField label="Tipo" name="type" v-model="type" :options="types" />
           <PickField label="Fecha" name="date" mode="date" v-model="date" />

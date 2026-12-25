@@ -120,6 +120,10 @@ npm run dev
 ## Reglas
 
 - Montos en centavos enteros; máximo 2 decimales.
+- Los movimientos guardan el efecto sobre la cuenta: ingresos positivos, gastos y origen de
+  transferencias negativos; el monto de destino de una transferencia es positivo.
+  En el formulario y el CSV se aceptan importes positivos o negativos para gastos y transferencias
+  y se normalizan a ese esquema.
 - El saldo suma el importe inicial, movimientos y ajustes hasta la fecha de corte.
   El resumen muestra solo saldos de cuentas activas al último día del mes o a hoy, lo que ocurra antes.
   APP_TIMEZONE define el día contable (por defecto America/Guatemala).
@@ -138,8 +142,8 @@ Columnas: `fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descri
 ```csv
 fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
 2026-12-01,ingreso,Banco,,8500.00,,Salario,Diciembre
-2026-12-02,gasto,Efectivo,,45.50,,Comida,Almuerzo
-2026-12-03,transferencia,Banco,Efectivo,500.00,,,Retiro
+2026-12-02,gasto,Efectivo,,-45.50,,Comida,Almuerzo
+2026-12-03,transferencia,Banco,Efectivo,-500.00,,,Retiro
 ```
 
 - Delimitador `,` o `;`, UTF-8, decimal con punto, sin separador de miles.

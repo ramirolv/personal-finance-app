@@ -18,7 +18,13 @@ function create(target: Target) {
       balance: account?.balance ?? '0',
       accountName: account?.name ?? '',
       reason: '',
-      amount: tx?.amount ?? '',
+      amount: tx
+        ? tx.type === 'income'
+          ? tx.amount
+          : !String(tx.amount).startsWith('-')
+            ? '-' + tx.amount
+            : tx.amount
+        : '',
       description: tx?.description ?? '',
       categoryIds: {
         expense: tx?.type === 'expense' ? (tx.categoryId ?? undefined) : undefined,

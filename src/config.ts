@@ -14,10 +14,10 @@ export function loadConfig() {
   const config = {
     port: Number(env('PORT', '3000')),
     db: {
-      host: env('DB_HOST', 'localhost'),
+      host: env('DB_HOST', '127.0.0.1'),
       port: Number(env('DB_PORT', '5432')),
-      database: env('DB_NAME', 'finanzas'),
-      username: env('DB_USER', 'finanzas'),
+      database: env('DB_NAME', 'postgres'),
+      username: env('DB_USER', 'postgres'),
       password: env('DB_PASSWORD'),
     },
     currency: env('DEFAULT_CURRENCY', 'GTQ'),

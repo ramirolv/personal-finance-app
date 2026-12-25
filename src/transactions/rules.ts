@@ -51,9 +51,18 @@ export function validateTx(
   const source = accounts.get(String(input.accountId));
   if (!source) errors.push('la cuenta no existe');
 
-  const amount = toCents(input.amount);
-  if (amount === null || amount <= 0)
-    errors.push('monto debe ser positivo, con máximo 2 decimales');
+  let amount = toCents(input.amount);
+  if (amount === null || amount === 0) {
+    errors.push('monto debe ser un número distinto de cero, con máximo 2 decimales');
+  } else if (type === 'income') {
+    if (amount < 0) errors.push('el monto de un ingreso debe ser positivo');
+  } else if (type === 'expense') {
+    // Se almacena como negativo (salida). Se acepta positivo por compatibilidad.
+    if (amount > 0) amount = -amount;
+  } else if (type === 'transfer') {
+    // El monto de origen representa una salida: se almacena como negativo.
+    if (amount > 0) amount = -amount;
+  }
 
   let destinationAccountId: string | null = null;
   let destinationAmount: number | null = null;
@@ -67,12 +76,12 @@ export function validateTx(
       const sameCurrency = source?.currency === destination.currency;
       destinationAmount = empty(input.destinationAmount)
         ? sameCurrency
-          ? amount
+          ? -amount!
           : null
         : toCents(input.destinationAmount);
       if (destinationAmount === null || destinationAmount <= 0) {
         errors.push('monto destino requerido y positivo cuando las monedas difieren');
-      } else if (source && sameCurrency && destinationAmount !== amount) {
+      } else if (source && sameCurrency && destinationAmount !== -amount!) {
         errors.push(
           'con la misma moneda, monto destino debe igualar al monto (registra la comisión como gasto)',
         );

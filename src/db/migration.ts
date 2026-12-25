@@ -95,3 +95,25 @@ export class Categories1798243200000 implements MigrationInterface {
     );
   }
 }
+
+export class SignedAmounts1798675200000 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE transactions DROP CONSTRAINT transactions_amount_check;
+      ALTER TABLE transactions DROP CONSTRAINT transactions_destination_amount_check;
+      UPDATE transactions SET amount = -amount WHERE type IN ('expense','transfer');
+      ALTER TABLE transactions ADD CONSTRAINT transactions_amount_check
+        CHECK ((type='income' AND amount > 0)
+            OR (type IN ('expense','transfer') AND amount < 0));
+      ALTER TABLE transactions ADD CONSTRAINT transactions_destination_amount_check
+        CHECK (destination_amount IS NULL OR destination_amount > 0);
+    `);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE transactions DROP CONSTRAINT transactions_amount_check;
+      UPDATE transactions SET amount = -amount WHERE type IN ('expense','transfer');
+      ALTER TABLE transactions ADD CONSTRAINT transactions_amount_check CHECK (amount > 0);
+    `);
+  }
+}

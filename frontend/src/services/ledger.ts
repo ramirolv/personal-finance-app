@@ -28,9 +28,20 @@ export interface Change {
 const cents = (v: string) => Math.round(Number(v) * 100);
 const decimal = (v: number) => (v / 100).toFixed(2);
 function amount(v: string, positive = false) {
-  if (!/^-?\d{1,10}(\.\d{1,2})?$/.test(v) || (positive && cents(v) <= 0))
-    throw Error('Revisa el monto y usa hasta dos decimales.');
-  return decimal(cents(v));
+  if (!/^-?\d{1,10}(\.\d{1,2})?$/.test(v)) throw Error('Revisa el monto y usa hasta dos decimales.');
+  const value = cents(v);
+  if (positive && value <= 0) throw Error('Revisa el monto y usa hasta dos decimales.');
+  return decimal(value);
+}
+function txAmount(v: string, type: Tx['type']) {
+  const value = cents(amount(v));
+  if (value === 0) throw Error('Revisa el monto y usa hasta dos decimales.');
+  if (type === 'income') {
+    if (value < 0) throw Error('El monto de un ingreso debe ser positivo.');
+    return decimal(value);
+  }
+  // Gastos y origen de transferencias se almacenan como negativo.
+  return decimal(value > 0 ? -value : value);
 }
 function balances(l: Ledger, day = today()) {
   const totals = new Map(l.accounts.map((a) => [a.id, cents(a.initialBalance)]));
@@ -39,7 +50,7 @@ function balances(l: Ledger, day = today()) {
   }
   for (const t of l.transactions)
     if (t.date <= day) {
-      add(t.accountId, cents(t.amount) * (t.type === 'income' ? 1 : -1));
+      add(t.accountId, cents(t.amount));
       if (t.destinationAccountId) add(t.destinationAccountId, cents(t.destinationAmount!));
     }
   for (const a of l.adjustments)
@@ -66,14 +77,15 @@ function dashboard(l: Ledger, month: string) {
       const rows = flows.filter((t) => units.get(t.accountId) === currency);
       const sum = (mo: string, type: string) =>
         rows.reduce(
-          (n, t) => n + (t.type === type && t.date.startsWith(mo) ? cents(t.amount) : 0),
+          (n, t) =>
+            n + (t.type === type && t.date.startsWith(mo) ? Math.abs(cents(t.amount)) : 0),
           0,
         );
       const byName = new Map<string, number>();
       for (const t of rows)
         if (t.type === 'expense' && t.date.startsWith(month)) {
           const name = t.category || 'Sin categoría';
-          byName.set(name, (byName.get(name) || 0) + cents(t.amount));
+          byName.set(name, (byName.get(name) || 0) + Math.abs(cents(t.amount)));
         }
       return {
         currency,
@@ -152,18 +164,24 @@ export function apply(l: Ledger, op: Change) {
     const source = l.accounts.find((a) => a.id === p.accountId),
       dest = l.accounts.find((a) => a.id === p.destinationAccountId);
     if (!source || (transfer && (!dest || dest === source))) throw Error('Revisa las cuentas.');
+    const txAmountValue = txAmount(p.amount, p.type as Tx['type']);
     row = {
       id,
       type: p.type as Tx['type'],
       accountId: p.accountId,
       date: p.date,
-      amount: amount(p.amount, true),
+      amount: txAmountValue,
       description: p.description?.trim() || '',
       categoryId: category?.id || null,
       category: category?.name || '',
       destinationAccountId: transfer ? dest!.id : null,
       destinationAmount: transfer
-        ? amount(source.currency === dest!.currency ? p.amount : p.destinationAmount, true)
+        ? amount(
+            source.currency === dest!.currency
+              ? decimal(Math.abs(cents(txAmountValue)))
+              : p.destinationAmount,
+            true,
+          )
         : null,
     };
   } else {

@@ -111,18 +111,11 @@ async function remove(t: Tx) {
             >
             <span class="text-right"
               ><strong :class="t.type"
-                >{{ t.type === 'income' ? '+' : t.type === 'expense' ? '−' : ''
+                >{{ t.type === 'income' ? '+' : ''
                 }}{{ money(t.amount, accounts.get(t.accountId)?.currency) }}</strong
               >
-              <small
-                v-if="
-                  t.destinationAccountId &&
-                  t.destinationAmount &&
-                  accounts.get(t.destinationAccountId)?.currency !==
-                    accounts.get(t.accountId)?.currency
-                "
-                >→
-                {{
+              <small v-if="t.destinationAccountId && t.destinationAmount"
+                >→ +{{
                   money(t.destinationAmount, accounts.get(t.destinationAccountId)?.currency)
                 }}</small
               >

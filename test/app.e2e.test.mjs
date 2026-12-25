@@ -100,7 +100,9 @@ test('ingresos, gastos y transferencias actualizan saldos sin errores de redonde
 
 test('rechaza movimientos inválidos', async () => {
   const bad = [
-    { type: 'expense', accountId: bank.id, amount: '-5' },
+    { type: 'income', accountId: bank.id, amount: '-5' },
+    { type: 'transfer', accountId: bank.id, destinationAccountId: cash.id, amount: '0' },
+    { type: 'expense', accountId: bank.id, amount: '0' },
     { type: 'expense', accountId: bank.id, amount: '5', date: '2026-02-30' },
     { type: 'transfer', accountId: bank.id, destinationAccountId: bank.id, amount: '5' },
     { type: 'transfer', accountId: bank.id, destinationAccountId: usd.id, amount: '5' },
@@ -108,6 +110,23 @@ test('rechaza movimientos inválidos', async () => {
   ];
   for (const body of bad) assert.equal((await tx(body)).status, 400, JSON.stringify(body));
   assert.equal((await call(`/api/accounts/${bank.id}`, { method: 'DELETE' })).status, 409);
+});
+
+test('guarda gastos y transferencias con monto de origen negativo y destino positivo', async () => {
+  const expense = await tx({ type: 'expense', accountId: cash.id, amount: '-12.50', category: 'Comida' });
+  assert.equal(expense.status, 201);
+  assert.equal(expense.body.amount, '-12.50');
+  assert.equal(expense.body.type, 'expense');
+  await call(`/api/transactions/${expense.body.id}`, { method: 'DELETE' });
+
+  const transfer = await tx({
+    type: 'transfer', accountId: bank.id, destinationAccountId: usd.id,
+    amount: '-20', destinationAmount: '3',
+  });
+  assert.equal(transfer.status, 201);
+  assert.equal(transfer.body.amount, '-20.00');
+  assert.equal(transfer.body.destinationAmount, '3.00');
+  await call(`/api/transactions/${transfer.body.id}`, { method: 'DELETE' });
 });
 
 test('dashboard separa monedas y excluye transferencias', async () => {
@@ -126,7 +145,7 @@ test('editar, filtrar y borrar movimientos', async () => {
   const updated = await call(`/api/transactions/${created.id}`, {
     method: 'PUT', body: { type: 'expense', date: '2026-12-11', accountId: cash.id, amount: '40', description: '100% algodón' },
   });
-  assert.equal(updated.body.amount, '40.00');
+  assert.equal(updated.body.amount, '-40.00');
   assert.equal((await call('/api/transactions?q=100%25')).body.total, 1);
   assert.equal((await call(`/api/transactions?accountId=${usd.id}`)).body.total, 1);
   assert.equal((await call(`/api/transactions/${created.id}`, { method: 'DELETE' })).status, 204);
