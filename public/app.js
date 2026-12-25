@@ -45,9 +45,11 @@ async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-let timer;
+let timer, previousNotice;
 function notify(text) {
-  const box = $('#message');
+  const box = document.querySelector('dialog[open] .notice') || $('#message');
+  if (previousNotice) previousNotice.hidden = true;
+  previousNotice = box;
   box.textContent = text;
   box.hidden = false;
   clearTimeout(timer);
@@ -70,6 +72,12 @@ function table(target, headers, rows, numeric = []) {
       ? rows.map((r) => el('tr', {}, ...r.map((c, i) => cell('td', c, i))))
       : [el('tr', {}, el('td', { colSpan: headers.length }, 'Sin datos'))])),
   );
+  if (target === '#tx-table') {
+    rows.forEach((row, i) => {
+      const type = Object.keys(TYPES).find(key => TYPES[key] === row[1]);
+      $(target).tBodies[0].rows[i].dataset.kind = type;
+    });
+  }
 }
 
 const action = (label, fn) => el('button', { type: 'button', onclick: run(fn) }, label);
@@ -96,7 +104,7 @@ async function loadAccounts() {
   table('#acc-table', ['Cuenta', 'Tipo', 'Moneda', 'Saldo', 'Acciones'], state.accounts.map((a) => [
     a.archived ? `${a.name} (archivada)` : a.name, ACCOUNT_TYPES[a.type], a.currency, money(a.balance, a.currency),
     el('div', {},
-      action('Editar', () => editAccount(a)),
+      action('Editar', () => showAccount(a)),
       action(a.archived ? 'Reactivar' : 'Archivar', async () => {
         await api(`/api/accounts/${a.id}`, { method: 'PATCH', body: { archived: !a.archived } });
         await loadAccounts();
@@ -140,7 +148,7 @@ async function editTx(tx) {
     for (const key of ['type', 'date', 'accountId', 'destinationAccountId', 'amount', 'destinationAmount', 'category', 'description']) {
       if (tx[key] !== null) form[key].value = tx[key];
     }
-    form.scrollIntoView({ behavior: 'smooth' });
+
   } else form.date.value = localDate();
   $('#tx-title').textContent = tx ? 'Editar movimiento' : 'Nuevo movimiento';
   $('#tx-cancel').hidden = !tx;
@@ -163,7 +171,7 @@ async function loadTransactions() {
     return [
       t.date, TYPES[t.type], to ? `${from.name} → ${to.name}` : from.name, t.category, t.description, amount,
       el('div', {},
-        action('Editar', () => editTx(t)),
+        action('Editar', () => showMovement(t)),
         action('Borrar', async () => {
           if (!confirm('¿Borrar este movimiento?')) return;
           await api(`/api/transactions/${t.id}`, { method: 'DELETE' });
@@ -172,7 +180,7 @@ async function loadTransactions() {
         })),
     ];
   }), [5]);
-  $('#page-info').textContent = `Página ${state.page} de ${pages} · ${total} movimientos`;
+  $('#page-info').textContent = `Página ${state.page} de ${pages} · ${total} ${total === 1 ? 'movimiento' : 'movimientos'}`;
   $('#prev').disabled = state.page <= 1;
   $('#next').disabled = state.page >= pages;
 }
@@ -213,6 +221,8 @@ function renderDashboard() {
       el('p', {}, el('span', {}, c.category), el('span', { className: 'num' }, money(c.total, code))), line);
   }) : [el('p', {}, 'Sin gastos este mes')]));
 
+  $('#first').hidden = state.accounts.length > 0;
+  $('#balances').hidden = !state.dashboard.accounts.length;
   table('#balances', ['Cuenta', 'Saldo'],
     state.dashboard.accounts.map((a) => [a.name, money(a.balance, a.currency)]), [1]);
 }
@@ -230,11 +240,12 @@ const loaders = {
   csv: async () => {},
 };
 
-document.querySelectorAll('nav button').forEach((button) => {
+document.querySelectorAll('nav [data-tab]').forEach((button) => {
   button.onclick = run(async () => {
     document.querySelectorAll('main > section').forEach((s) => (s.hidden = s.id !== button.dataset.tab));
-    document.querySelectorAll('nav button').forEach((b) => b.removeAttribute('aria-current'));
+    document.querySelectorAll('nav [data-tab]').forEach((b) => b.removeAttribute('aria-current'));
     button.setAttribute('aria-current', 'page');
+    window.scrollTo(0, 0);
     await loaders[button.dataset.tab]();
   });
 });
@@ -243,8 +254,45 @@ $('#month').value = localDate().slice(0, 7);
 $('#month').onchange = run(async () => { if ($('#month').value) await loadDashboard(); });
 $('#currency').onchange = renderDashboard;
 $('#tx-form').addEventListener('change', toggleTransfer);
-$('#tx-cancel').onclick = run(() => editTx(null));
-$('#acc-cancel').onclick = () => editAccount(null);
+function showAccount(account) {
+  editAccount(account);
+  $('#acc-sheet').showModal();
+}
+
+async function showMovement(tx) {
+  await editTx(tx);
+  if (state.dashboard) {
+    const names = state.dashboard.currencies.flatMap(c => c.categories.map(item => item.category));
+    $('#category-list').replaceChildren(...[...new Set(names)].filter(name => name !== 'Sin categoría').map(name => new Option(name)));
+  }
+  if (!$('#tx-form').accountId.options.length) {
+    showAccount(null);
+    notify('Crea una cuenta para registrar tu primer movimiento.');
+    return;
+  }
+  $('#tx-sheet').showModal();
+  $('#tx-form').amount.focus();
+}
+
+for (const sheet of document.querySelectorAll('dialog')) {
+  sheet.append(el('p', { className: 'notice', role: 'alert', hidden: true }));
+  sheet.querySelectorAll('.close, [id$="-cancel"]').forEach(button => {
+    button.onclick = () => sheet.close();
+  });
+  sheet.onclose = () => {
+    sheet.querySelector('.notice').hidden = true;
+    state.editTx = null;
+    state.editAccount = null;
+  };
+}
+$('#add').onclick = $('#new-tx').onclick = run(() => showMovement(null));
+$('#first').onclick = $('#new-acc').onclick = () => showAccount(null);
+
+async function refreshView() {
+  const tab = $('nav [aria-current]').dataset.tab;
+  if (tab === 'resumen') await loadAccounts();
+  await loaders[tab]();
+}
 $('#tx-filters').onsubmit = (e) => e.preventDefault();
 $('#tx-filters').oninput = run(async () => { state.page = 1; await loadTransactions(); });
 $('#prev').onclick = run(async () => { state.page--; await loadTransactions(); });
@@ -258,8 +306,10 @@ $('#tx-form').onsubmit = run(async (e) => {
   if (form.querySelector('[data-fx]').hidden) delete body.destinationAmount;
   const id = state.editTx?.id;
   await api(id ? `/api/transactions/${id}` : '/api/transactions', { method: id ? 'PUT' : 'POST', body });
-  await editTx(null);
-  await loadTransactions();
+  $('#tx-sheet').close();
+  state.editTx = null;
+  state.page = 1;
+  await refreshView();
   notify('Movimiento guardado');
 });
 
@@ -268,8 +318,8 @@ $('#acc-form').onsubmit = run(async (e) => {
   const body = Object.fromEntries(new FormData(e.target));
   const id = state.editAccount;
   await api(id ? `/api/accounts/${id}` : '/api/accounts', { method: id ? 'PATCH' : 'POST', body });
-  editAccount(null);
-  await loadAccounts();
+  $('#acc-sheet').close();
+  await refreshView();
   notify('Cuenta guardada');
 });
 

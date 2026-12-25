@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Finanzas</title>
   <meta name="theme-color" content="#171717">
   <meta name="description" content="Control privado de cuentas, ingresos, gastos y transferencias.">
@@ -13,8 +13,8 @@
   <link rel="icon" href="/icons/app.svg" type="image/svg+xml">
   <link rel="icon" href="/icons/app-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/styles.css?v=2">
-  <script src="/app.js?v=3" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=5">
+  <script src="/app.js?v=5" defer></script>
 </head>
 <body class="locked">
   <div id="access">
@@ -31,11 +31,11 @@
   <header>
     <div class="brand">Finanzas</div>
     <nav>
-      <button data-tab="resumen" aria-current="page">Resumen</button>
-      <button data-tab="movimientos">Movimientos</button>
-      <button data-tab="cuentas">Cuentas</button>
-      <button data-tab="csv">Archivos</button>
-    </nav><button id="logout">Cerrar sesión</button>
+      <button data-tab="resumen" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Resumen</button>
+      <button data-tab="movimientos"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7H20L16 3M21 17H4L8 21"/></svg>Actividad</button>
+      <button id="add" aria-label="Nuevo movimiento"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12H19M12 5V19"/></svg></button><button data-tab="cuentas"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5L17 2V7M3 7H21V21H3Z M21 12H15V16H21"/></svg>Cuentas</button>
+      <button data-tab="csv"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6V4H9L12 7H22V20H2Z"/></svg>Archivos</button>
+    </nav><button id="logout" aria-label="Cerrar sesión" title="Cerrar sesión"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4V20H10M9 12H21L17 8M21 12L17 16"/></svg></button>
   </header>
   <p id="connection-status" class="connection-status" role="status" hidden>
     Sin conexión. La interfaz está disponible, pero tus datos y cambios requieren internet.
@@ -49,13 +49,13 @@
       </div>
       <div class="tiles">
         <div class="tile"><span>Saldo total</span><strong id="t-balance">—</strong></div>
-        <div class="tile"><span>Ingresos del mes</span><strong id="t-income">—</strong></div>
-        <div class="tile"><span>Gastos del mes</span><strong id="t-expense">—</strong></div>
+        <div class="tile"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6L6 18M6 8V18H16"/></svg>Ingresos</span><strong id="t-income">—</strong></div>
+        <div class="tile"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18L18 6M8 6H18V16"/></svg>Gastos</span><strong id="t-expense">—</strong></div>
         <div class="tile"><span>Balance del mes</span><strong id="t-net">—</strong></div>
       </div>
-      <div class="grid">
+      <article class="accounts"><h2>Mis cuentas</h2><button id="first" hidden>Crear mi primera cuenta</button><table id="balances"></table></article><div class="grid">
         <article>
-          <h2>Ingresos y gastos, últimos 6 meses</h2>
+          <h2>Últimos 6 meses</h2>
           <p class="legend"><i class="income"></i>Ingresos <i class="expense"></i>Gastos</p>
           <div id="trend" class="trend" aria-hidden="true"></div>
           <details><summary>Ver tabla</summary><div class="scroll"><table id="trend-table"></table></div></details>
@@ -65,34 +65,13 @@
           <div id="categories"></div>
         </article>
       </div>
-      <article><h2>Saldos por cuenta</h2><table id="balances"></table></article>
+      
     </section>
 
     <section id="movimientos" hidden>
+      <div class="heading"><h1>Movimientos</h1><button class="primary" id="new-tx"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12H19M12 5V19"/></svg> Movimiento</button></div>
       <article>
-        <h2 id="tx-title">Nuevo movimiento</h2>
-        <form id="tx-form">
-          <label>Tipo <select name="type">
-            <option value="expense">Gasto</option>
-            <option value="income">Ingreso</option>
-            <option value="transfer">Transferencia</option>
-          </select></label>
-          <label>Fecha <input type="date" name="date" required></label>
-          <label>Cuenta <select name="accountId" required></select></label>
-          <label data-transfer>Cuenta destino <select name="destinationAccountId"></select></label>
-          <label>Monto <input name="amount" type="number" step="0.01" min="0.01" required></label>
-          <label data-fx>Monto recibido <input name="destinationAmount" type="number" step="0.01" min="0.01"></label>
-          <label>Categoría <input name="category" maxlength="60" list="category-list"></label>
-          <label class="wide">Descripción <input name="description" maxlength="250"></label>
-          <datalist id="category-list"></datalist>
-          <div class="actions">
-            <button type="submit" class="primary">Guardar</button>
-            <button type="button" id="tx-cancel" hidden>Cancelar</button>
-          </div>
-        </form>
-      </article>
-      <article>
-        <form id="tx-filters" class="filters">
+        <details class="filter-box"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7H8M12 7H21M3 17H13M17 17H21M9 4V10M15 14V20"/></svg> Filtrar movimientos</summary><form id="tx-filters" class="filters">
           <label>Cuenta <select name="accountId"></select></label>
           <label>Tipo <select name="type">
             <option value="">Todos</option><option value="expense">Gastos</option>
@@ -101,7 +80,7 @@
           <label>Desde <input type="date" name="from"></label>
           <label>Hasta <input type="date" name="to"></label>
           <label>Buscar <input type="search" name="q" maxlength="100"></label>
-        </form>
+        </form></details>
         <div class="scroll"><table id="tx-table"></table></div>
         <div class="pager">
           <button id="prev">Anterior</button><span id="page-info"></span><button id="next">Siguiente</button>
@@ -110,27 +89,11 @@
     </section>
 
     <section id="cuentas" hidden>
-      <article>
-        <h2 id="acc-title">Nueva cuenta</h2>
-        <form id="acc-form">
-          <label>Nombre <input name="name" maxlength="80" required></label>
-          <label>Tipo <select name="type">
-            <option value="bank">Banco</option><option value="savings">Ahorro</option>
-            <option value="cash">Efectivo</option><option value="credit">Tarjeta de crédito</option>
-            <option value="other">Otra</option>
-          </select></label>
-          <label>Moneda <input name="currency" value="GTQ" pattern="[A-Z]{3}" maxlength="3" required></label>
-          <label>Saldo inicial <input name="initialBalance" type="number" step="0.01" value="0" required></label>
-          <div class="actions">
-            <button type="submit" class="primary">Guardar</button>
-            <button type="button" id="acc-cancel" hidden>Cancelar</button>
-          </div>
-        </form>
-      </article>
+      <div class="heading"><h1>Cuentas</h1><button class="primary" id="new-acc"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12H19M12 5V19"/></svg> Cuenta</button></div>
       <article><div class="scroll"><table id="acc-table"></table></div></article>
     </section>
 
-    <section id="csv" hidden>
+    <section id="csv" hidden><h1>Archivos</h1>
       <article>
         <h2>Exportar</h2>
         <p><a class="button" href="/api/csv/export" download>Descargar movimientos.csv</a></p>
@@ -151,6 +114,45 @@
       </article>
     </section>
   </main>
+  <dialog id="tx-sheet" aria-labelledby="tx-title"><button class="close" aria-label="Cerrar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+        <h2 id="tx-title">Nuevo movimiento</h2>
+        <form id="tx-form">
+          <label>Tipo <select name="type">
+            <option value="expense">Gasto</option>
+            <option value="income">Ingreso</option>
+            <option value="transfer">Transferencia</option>
+          </select></label>
+          <label>Fecha <input type="date" name="date" required></label>
+          <label class="wide">Cuenta <select name="accountId" required></select></label>
+          <label class="wide" data-transfer>Cuenta destino <select name="destinationAccountId"></select></label>
+          <label>Monto <input placeholder="0.00" inputmode="decimal" name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label data-fx>Monto recibido <input name="destinationAmount" type="number" step="0.01" min="0.01"></label>
+          <label class="wide">Categoría <input name="category" maxlength="60" list="category-list"></label>
+          <label class="wide">Descripción <input name="description" maxlength="250"></label>
+          <datalist id="category-list"></datalist>
+          <div class="actions">
+            <button type="submit" class="primary">Guardar</button>
+            <button type="button" id="tx-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+      </dialog>
+  <dialog id="acc-sheet" aria-labelledby="acc-title"><button class="close" aria-label="Cerrar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+        <h2 id="acc-title">Nueva cuenta</h2>
+        <form id="acc-form">
+          <label>Nombre <input name="name" maxlength="80" required></label>
+          <label>Tipo <select name="type">
+            <option value="bank">Banco</option><option value="savings">Ahorro</option>
+            <option value="cash">Efectivo</option><option value="credit">Tarjeta de crédito</option>
+            <option value="other">Otra</option>
+          </select></label>
+          <label>Moneda <input name="currency" value="GTQ" pattern="[A-Z]{3}" maxlength="3" required></label>
+          <label>Saldo inicial <input name="initialBalance" type="number" step="0.01" value="0" required></label>
+          <div class="actions">
+            <button type="submit" class="primary">Guardar</button>
+            <button type="button" id="acc-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+      </dialog>
   </div>
 </body>
 </html>
