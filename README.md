@@ -58,9 +58,23 @@ primer despliegue no cambia la contraseña ya guardada en PostgreSQL. Respaldo m
 docker exec $(docker ps -qf name=finanzas-db | head -n1) pg_dump -U finanzas finanzas | gzip > finanzas.sql.gz
 ```
 
+## Interfaz
+
+La interfaz vive en `frontend/src`. Vue Router usa rutas con hash y carga cada vista bajo demanda.
+Pinia comparte las cuentas y el editor. Los estilos adaptan los mismos componentes a móvil y escritorio.
+El botón de `components/ui` procede del registro de [shadcn-vue](https://www.shadcn-vue.com/).
+Los iconos son de Lucide.
+
+Desde la raíz, `npm run build` compila NestJS, comprueba los tipos de Vue y genera
+`dist/public` con Vite. La imagen Docker sirve todo desde el mismo proceso.
+El service worker precarga recursos estáticos. Consultar y modificar datos requiere conexión.
+Para actualizar una PWA abierta, cierra todas sus pestañas y vuelve a abrirla.
+
 ## Desarrollo
 
-Necesitas Node 22+ y PostgreSQL.
+Usa Node 22.12 o posterior y PostgreSQL. Para edición con recarga automática, deja
+`npm run dev` activo en el puerto 3000 y ejecuta `npm run dev:web` en otra terminal.
+El servidor de Vite reenvía `/api` y `/auth` a NestJS.
 
 ```bash
 npm ci

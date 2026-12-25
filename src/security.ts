@@ -20,9 +20,9 @@ export function security(user: string, password: string, db: DataSource) {
 
     const path = req.path;
     const read = ['GET', 'HEAD'].includes(req.method);
-    if (read && (['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest',
-      '/service-worker.js', '/offline.html', '/health'].includes(path) ||
-      /^\/icons\/[a-z0-9.-]+$/.test(path))) return next();
+    if (read && (['/', '/index.html', '/registerSW.js', '/manifest.webmanifest',
+      '/service-worker.js', '/health'].includes(path) ||
+      /^\/(icons|assets)\/[a-zA-Z0-9_.-]+$/.test(path))) return next();
 
     if (!read && !req.headers['x-requested-with']) {
       res.status(403).json({ message: 'Falta el header X-Requested-With' });
