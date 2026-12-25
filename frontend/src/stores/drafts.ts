@@ -6,11 +6,24 @@ import { useSync } from './sync';
 import { useUi } from './ui';
 import { ref, watch } from 'vue';
 
+const LAST = 'finanzas-ultima-cuenta';
+// Última cuenta usada en este dispositivo; si no hay, una de la moneda principal.
+function usualAccount() {
+  const active = useAccounts().active;
+  const last = localStorage.getItem(LAST);
+  const currency = useSettings().settings?.currency;
+  return (
+    active.find((a) => a.id === last) ??
+    active.find((a) => a.currency === currency && a.type !== 'credit') ??
+    active[0]
+  );
+}
+const unsigned = (value: unknown) => String(value).replace(/^-/, '');
 type Target = { kind: 'account'; item?: Account } | { kind: 'tx'; item?: Tx };
 function create(target: Target) {
   const account = target.kind === 'account' ? target.item : undefined;
   const tx = target.kind === 'tx' ? target.item : undefined;
-  const from = tx?.accountId ?? useAccounts().active[0]?.id ?? '';
+  const from = tx?.accountId ?? usualAccount()?.id ?? '';
   const to = tx?.destinationAccountId ?? '';
   return {
     ...target,
@@ -18,13 +31,8 @@ function create(target: Target) {
       balance: account?.balance ?? '0',
       accountName: account?.name ?? '',
       reason: '',
-      amount: tx
-        ? tx.type === 'income'
-          ? tx.amount
-          : !String(tx.amount).startsWith('-')
-            ? '-' + tx.amount
-            : tx.amount
-        : '',
+      // Se escribe sin signo: el servidor lo pone según el tipo.
+      amount: unsigned(tx?.amount ?? ''),
       description: tx?.description ?? '',
       categoryIds: {
         expense: tx?.type === 'expense' ? (tx.categoryId ?? undefined) : undefined,
@@ -48,19 +56,27 @@ export const useDrafts = defineStore('drafts', () => {
   const editor = ref<Draft | null>(null);
   const sync = useSync();
   const ui = useUi();
+  let pristine = '';
+  function open(target: Target) {
+    editor.value = create(target);
+    pristine = JSON.stringify(editor.value.fields);
+  }
+  const modified = () => !!editor.value && JSON.stringify(editor.value.fields) !== pristine;
   function account(item?: Account) {
-    editor.value = create({ kind: 'account', item });
+    open({ kind: 'account', item });
   }
   function movement(item?: Tx) {
     if (!item && !useAccounts().active.length) {
       account();
       ui.notice = 'Crea una cuenta para registrar movimientos.';
-    } else editor.value = create({ kind: 'tx', item });
+    } else open({ kind: 'tx', item });
   }
   function restore() {
     const saved = sync.readDraft();
     if (saved) {
+      saved.fields.amount = unsigned(saved.fields.amount);
       editor.value = saved;
+      pristine = '';
       ui.notice = 'Borrador recuperado. Revisa los datos antes de guardar.';
     }
   }
@@ -89,6 +105,9 @@ export const useDrafts = defineStore('drafts', () => {
     dirty = false;
     editor.value = null;
   }
+  function remember(accountId: string) {
+    localStorage.setItem(LAST, accountId);
+  }
   function discard() {
     reset();
     if (sync.local.active) {
@@ -100,5 +119,5 @@ export const useDrafts = defineStore('drafts', () => {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) flush();
   });
-  return { editor, account, movement, restore, discard, reset, flush };
+  return { editor, account, movement, restore, remember, modified, discard, reset, flush };
 });

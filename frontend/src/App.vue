@@ -32,7 +32,7 @@ const Editor = defineAsyncComponent(() => import('./components/Editor.vue'));
 
 const links = [
   ['/', 'Resumen', House],
-  ['/movimientos', 'Actividad', ArrowLeftRight],
+  ['/movimientos', 'Movimientos', ArrowLeftRight],
   ['/cuentas', 'Cuentas', Wallet],
   ['/archivos', 'Archivos', Files],
 ] as const;
@@ -41,10 +41,16 @@ onErrorCaptured((e) => {
   return false;
 });
 watch(
-  () => ui.notice,
-  (msg, _, cleanup) => {
+  [() => ui.notice, () => ui.undo],
+  ([msg, undo], _, cleanup) => {
     if (msg) {
-      const timer = setTimeout(() => (ui.notice = ''), 4000);
+      const timer = setTimeout(
+        () => {
+          ui.notice = '';
+          ui.undo = null;
+        },
+        undo ? 10000 : 5000,
+      );
       cleanup(() => clearTimeout(timer));
     }
   },
@@ -182,13 +188,13 @@ void start();
           <Plus /><span class="hidden md:inline">Movimiento</span>
         </button>
       </nav>
-      <button class="ml-auto md:ml-0 logout" aria-label="Mi perfil" @click="profile = true">
+      <button class="ml-auto md:ml-0 round" aria-label="Mi perfil" @click="profile = true">
         <UserRound /><span class="hidden md:inline">Mi perfil</span>
       </button>
       <button
         :aria-label="offline && local.active ? 'Bloquear copia' : 'Cerrar sesión'"
         :title="offline && local.active ? 'Bloquear copia' : 'Cerrar sesión'"
-        class="logout"
+        class="round logout"
         @click="logoutSafe"
       >
         <LogOut /><span class="hidden md:inline">{{
@@ -245,6 +251,9 @@ void start();
       <RouterView v-else />
     </main>
     <Editor v-if="drafts.editor" :editor="drafts.editor" />
-    <p role="status" class="toast" v-if="ui.notice && !drafts.editor">{{ ui.notice }}</p>
+    <div role="status" class="toast" v-if="ui.notice && !drafts.editor">
+      {{ ui.notice }}
+      <button v-if="ui.undo" @click="ui.undo()">Deshacer</button>
+    </div>
   </div>
 </template>

@@ -14,13 +14,26 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional, IsString, Length, ValidateIf } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  isUUID,
+  Length,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 import { EntityManager, Repository } from 'typeorm';
 import { Account, ACCOUNT_TYPES, type AccountType } from '../db/entities.js';
-import { businessDate, businessZone, currencies, fromCents, toCents } from '../money.js';
+import { businessDate, businessZone, currencies, fromCents, isDate, toCents } from '../money.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const defined = (_: object, value: unknown) => value !== undefined;
@@ -43,6 +56,28 @@ export class UpdateAccountDto {
   @ValidateIf(defined) initialBalance?: string | number;
   @ValidateIf(defined) @IsBoolean() archived?: boolean;
 }
+
+export class StatementQueryDto {
+  @IsOptional() @IsString() @MaxLength(180) cursor?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+}
+
+/**
+ * Efecto de cada operación sobre una cuenta ($1 = propietario). Una transferencia aporta
+ * dos líneas, una por cuenta. Sumar `amount` da el cambio de saldo.
+ */
+const ENTRIES = `
+  SELECT id, type AS kind, date, created_at, account_id, amount,
+         destination_account_id AS counterpart_id, category_id, category, description
+  FROM transactions WHERE owner_id=$1
+  UNION ALL
+  SELECT id, type, date, created_at, destination_account_id, destination_amount,
+         account_id, NULL, '', description
+  FROM transactions WHERE owner_id=$1 AND type='transfer'
+  UNION ALL
+  SELECT id, 'adjustment', effective_date, created_at, account_id, target-previous,
+         NULL, NULL, '', reason
+  FROM balance_adjustments WHERE owner_id=$1`;
 
 export interface AccountView {
   id: string;
@@ -84,12 +119,8 @@ export class AccountsService {
              a.initial_balance + COALESCE(m.total, 0) AS balance
       FROM accounts a
       LEFT JOIN (
-        SELECT account_id, SUM(delta) AS total FROM (
-          SELECT account_id, amount AS delta FROM transactions WHERE owner_id=$1 AND date<=$2
-          UNION ALL
-          SELECT destination_account_id, destination_amount FROM transactions WHERE owner_id=$1 AND type = 'transfer' AND date<=$2
-          UNION ALL SELECT account_id,target-previous FROM balance_adjustments WHERE owner_id=$1 AND effective_date<=$2
-        ) d GROUP BY account_id
+        SELECT account_id, SUM(amount) AS total FROM (${ENTRIES}) e
+        WHERE date<=$2 GROUP BY account_id
       ) m ON m.account_id = a.id
       WHERE a.owner_id=$1 ORDER BY a.archived, lower(a.name)`,
       [owner(), cutoff],
@@ -103,6 +134,54 @@ export class AccountsService {
       initialBalance: fromCents(r.initial_balance),
       balance: fromCents(r.balance),
     }));
+  }
+
+  /** Estado de cuenta: el saldo de cada línea se calcula al consultar y nunca se guarda. */
+  async statement(id: string, { cursor, limit = 50 }: StatementQueryDto) {
+    const account = await this.accounts.findOneBy({ id, ownerId: owner() });
+    if (!account) throw new NotFoundException('Cuenta no encontrada');
+    const params: unknown[] = [owner(), id, account.initialBalance, limit + 1];
+    let after = '';
+    if (cursor) {
+      const [date, stamp, last, ...extra] = Buffer.from(cursor, 'base64url').toString().split('|');
+      if (extra.length || !isDate(date) || !/^\d{1,12}\.\d{6}$/.test(stamp) || !isUUID(last))
+        throw new BadRequestException('Cursor inválido');
+      params.push(date, stamp, last);
+      after = 'WHERE (date,created_at,id) < ($5::date,to_timestamp($6::numeric),$7::uuid)';
+    }
+    // La ventana recorre toda la cuenta antes de paginar para que el saldo no dependa de la página.
+    const rows: any[] = await this.accounts.query(
+      `
+      SELECT id, kind, date::text AS day, extract(epoch FROM created_at)::text AS stamp, amount,
+             balance, counterpart_id, category_id, category, description
+      FROM (
+        SELECT e.*, $3::bigint + SUM(amount) OVER (ORDER BY date, created_at, id) AS balance
+        FROM (${ENTRIES}) e WHERE account_id=$2
+      ) s ${after}
+      ORDER BY date DESC, created_at DESC, id DESC LIMIT $4`,
+      params,
+    );
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      initialBalance: fromCents(account.initialBalance),
+      items: page.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        date: r.day,
+        amount: fromCents(r.amount),
+        previous: fromCents(Number(r.balance) - Number(r.amount)),
+        balance: fromCents(r.balance),
+        counterpartId: r.counterpart_id,
+        categoryId: r.category_id,
+        category: r.category,
+        description: r.description,
+      })),
+      nextCursor:
+        rows.length > limit
+          ? Buffer.from([last.day, last.stamp, last.id].join('|')).toString('base64url')
+          : null,
+    };
   }
 
   async create(dto: CreateAccountDto, id?: string) {
@@ -201,6 +280,12 @@ export class AccountsController {
   }
   @Get(':id/adjustments') adjustments(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.adjustments(id);
+  }
+  @Get(':id/statement') statement(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: StatementQueryDto,
+  ) {
+    return this.service.statement(id, query);
   }
   @Get() list() {
     return this.service.list();

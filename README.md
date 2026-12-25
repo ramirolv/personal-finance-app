@@ -122,18 +122,23 @@ npm run dev
 - Montos en centavos enteros; máximo 2 decimales.
 - Los movimientos guardan el efecto sobre la cuenta: ingresos positivos, gastos y origen de
   transferencias negativos; el monto de destino de una transferencia es positivo.
-  En el formulario y el CSV se aceptan importes positivos o negativos para gastos y transferencias
-  y se normalizan a ese esquema.
+  En la API y el CSV se aceptan importes positivos o negativos para gastos y transferencias
+  y se normalizan a ese esquema. El formulario pide el monto sin signo.
 - El saldo suma el importe inicial, movimientos y ajustes hasta la fecha de corte.
   El resumen muestra solo saldos de cuentas activas al último día del mes o a hoy, lo que ocurra antes.
   APP_TIMEZONE define el día contable (por defecto America/Guatemala).
   Los movimientos de cuentas archivadas siguen en los informes de actividad.
-- En Cuentas → Editar, cambiar el saldo actual registra la diferencia con fecha y motivo.
-  Puedes consultar el historial en Ajustes. No se considera ingreso ni gasto.
+- En Cuentas → ⋯ → Editar cuenta o corregir saldo, cambiar el saldo actual registra la diferencia con fecha y motivo.
+  Puedes consultarlo en Ver historial de ajustes. No se considera ingreso ni gasto.
+- En Cuentas, toca una cuenta para ver su estado de cuenta. Muestra por línea el monto y el saldo antes y después. El saldo
+  se calcula al consultar, no se guarda: al agregar o editar un movimiento pasado, los siguientes
+  se actualizan solos. Una transferencia aparece en las dos cuentas con el signo de cada una.
+  Incluye movimientos con fecha futura, marcados como tales; el saldo de la cuenta los excluye.
 - Entre monedas distintas, la transferencia pide el monto recibido. No hay conversión automática.
 - El dashboard muestra cada moneda por separado. Las transferencias no cuentan como ingreso ni gasto.
 - La moneda de una cuenta no cambia. Una cuenta con movimientos se archiva, no se borra.
 - En tarjetas de crédito, el saldo negativo es deuda; el pago es una transferencia hacia la tarjeta.
+  La interfaz lo muestra como «Debes».
 
 ## CSV
 

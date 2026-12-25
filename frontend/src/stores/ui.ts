@@ -1,4 +1,9 @@
 import { defineStore } from 'pinia';
 export const useUi = defineStore('ui', {
-  state: () => ({ notice: '', profile: false, confirmDiscard: false }),
+  state: () => ({
+    notice: '',
+    undo: null as (() => void) | null,
+    profile: false,
+    confirmDiscard: false,
+  }),
 });

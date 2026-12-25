@@ -148,7 +148,7 @@ function choose(key: string) {
   display: grid;
   gap: 5px;
   color: var(--hint);
-  font-size: 13px;
+  font-size: 0.875rem;
 }
 .pick-trigger {
   width: 100%;
@@ -159,7 +159,7 @@ function choose(key: string) {
   color: var(--ink);
   background: var(--paper);
   justify-content: space-between;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 400;
   min-width: 0;
 }
@@ -167,7 +167,7 @@ function choose(key: string) {
   width: 100%;
   border: 0;
   background: transparent;
-  font-size: 14px;
+  font-size: 0.9375rem;
   font-weight: 600;
   padding: 4px;
   gap: 4px;

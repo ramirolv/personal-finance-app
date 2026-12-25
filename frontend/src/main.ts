@@ -10,7 +10,13 @@ const router = createRouter({
   routes: [
     { path: '/', component: () => import('./views/Dashboard.vue') },
     { path: '/movimientos', component: () => import('./views/Transactions.vue') },
-    { path: '/cuentas', component: () => import('./views/Accounts.vue') },
+    {
+      path: '/cuentas',
+      children: [
+        { path: '', component: () => import('./views/Accounts.vue') },
+        { path: ':id', component: () => import('./views/Statement.vue') },
+      ],
+    },
     { path: '/archivos', component: () => import('./views/Files.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

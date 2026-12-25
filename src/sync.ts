@@ -25,6 +25,8 @@ const validate = new ValidationPipe({
   whitelist: true,
   forbidNonWhitelisted: true,
 });
+// Conserva los microsegundos: la copia local ordena igual que el servidor.
+const stamp = `to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 interface Operation {
   ownerId: string;
   opId: string;
@@ -45,15 +47,23 @@ export class SyncController {
     return this.db.transaction('REPEATABLE READ', async (m) => {
       const accounts = new AccountsService(m.getRepository(Account), this.currency);
       const rows = await m.query(
-        `SELECT account_id AS "accountId",previous,target,created_at AS date,effective_date::text AS day,reason FROM balance_adjustments WHERE owner_id=$1 ORDER BY created_at DESC`,
+        `SELECT id,account_id AS "accountId",previous,target,${stamp} AS date,effective_date::text AS day,reason FROM balance_adjustments WHERE owner_id=$1 ORDER BY created_at DESC`,
         [owner()],
+      );
+      const created = new Map<string, string>(
+        (
+          await m.query(`SELECT id,${stamp} AS at FROM transactions WHERE owner_id=$1`, [owner()])
+        ).map((r: { id: string; at: string }) => [r.id, r.at]),
       );
       return {
         ownerId: owner(),
         settings: accounts.settings(),
         accounts: await accounts.list(),
         categories: await new CategoriesController(m).list(),
-        transactions: (await m.findBy(Transaction, { ownerId: owner() })).map(view),
+        transactions: (await m.findBy(Transaction, { ownerId: owner() })).map((t) => ({
+          ...view(t),
+          createdAt: created.get(t.id),
+        })),
         adjustments: rows.map((r: any) => ({
           ...r,
           previous: fromCents(r.previous),

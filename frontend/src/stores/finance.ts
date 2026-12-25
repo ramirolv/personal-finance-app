@@ -22,7 +22,8 @@ export const useFinance = defineStore('finance', () => {
     if (!settings.settings) await settings.load();
     if (current === session) await Promise.all([accounts.load(), categories.load()]);
   }
-  async function changed(message: string) {
+  async function changed(message: string, undo: (() => void) | null = null) {
+    ui.undo = undo;
     ui.notice = message;
     const current = session;
     try {

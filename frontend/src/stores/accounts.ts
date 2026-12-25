@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import type { Account } from '../types';
+import type { Account, Statement } from '../types';
 import { api } from '../services/api';
 type Adjustment = { previous: string; target: string; reason: string; date: string };
 export const useAccounts = defineStore('accounts', {
@@ -14,6 +14,10 @@ export const useAccounts = defineStore('accounts', {
     },
     remove(id: string) {
       return api('/api/accounts/' + id, 'DELETE');
+    },
+    statement(id: string, cursor: string | null) {
+      const query = new URLSearchParams({ limit: '50', ...(cursor ? { cursor } : {}) });
+      return api<Statement>('/api/accounts/' + id + '/statement?' + query);
     },
     adjustments(id: string) {
       return api<Adjustment[]>('/api/accounts/' + id + '/adjustments');

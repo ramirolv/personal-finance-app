@@ -4,9 +4,10 @@ import { useSettings } from '../stores/settings';
 import PickField from '../components/PickField.vue';
 import { computed, ref, watch } from 'vue';
 import { ArrowDownLeft, ArrowUpRight, Wallet } from '@lucide/vue';
+import { useCategories } from '../stores/categories';
 import { useFinance } from '../stores/finance';
 import { api } from '../services/api';
-import { money, today, type Account, type Summary } from '../types';
+import { balanceText, money, today, type Account, type Summary } from '../types';
 
 const drafts = useDrafts();
 const preferences = useSettings();
@@ -52,6 +53,32 @@ const max = computed(() =>
   Math.max(1, ...(data.value?.trend ?? []).flatMap((t) => [+t.income, +t.expense])),
 );
 const fmt = (v: string) => money(v, currency.value);
+const categories = useCategories();
+const spending = computed(() => {
+  const total = Number(data.value?.expense) || 1;
+  return (data.value?.categories ?? []).map((c) => ({
+    ...c,
+    percent: Math.round((100 * Number(c.total)) / total),
+    color:
+      categories.categories.find((x) => x.type === 'expense' && x.name === c.category)?.color ??
+      '#526b81',
+  }));
+});
+const current = computed(() => (month.value || today().slice(0, 7)) === today().slice(0, 7));
+const heading = computed(() => {
+  if (current.value) return Number(data.value?.balance) < 0 ? 'Saldo de hoy' : 'Tienes hoy';
+  const day = new Date(cutoff.value + 'T12:00:00').toLocaleDateString('es-GT', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  return (Number(data.value?.balance) < 0 ? 'Saldo al ' : 'Tenías al ') + day;
+});
+const owes = computed(() =>
+  accounts.value.some(
+    (a) => a.currency === currency.value && a.type === 'credit' && Number(a.balance) < 0,
+  ),
+);
 const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { month: 'short' });
 </script>
 <template>
@@ -72,8 +99,8 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
     <template v-else-if="data">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="hero col-span-2 row-span-2">
-          <span>Saldo al {{ cutoff }}</span
-          ><strong>{{ fmt(data.balance) }}</strong>
+          <span>{{ heading }}</span><strong>{{ fmt(data.balance) }}</strong>
+          <span v-if="owes" class="text-sm">Ya descontamos lo que debes en tarjetas</span>
         </div>
         <div class="panel metric">
           <span><ArrowDownLeft />Ingresos</span><strong>{{ fmt(data.income) }}</strong>
@@ -82,18 +109,21 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
           <span><ArrowUpRight />Gastos</span><strong>{{ fmt(data.expense) }}</strong>
         </div>
         <div class="panel flex justify-between col-span-2">
-          <span>Balance del mes</span><b>{{ fmt(data.net) }}</b>
+          <span
+            >{{ Number(data.net) < 0 ? 'Gastaste de más' : 'Te quedó' }}
+            {{ current ? 'este mes' : 'ese mes' }}</span
+          ><b>{{ fmt(data.net.replace('-', '')) }}</b>
         </div>
       </div>
       <article class="panel">
         <h2>Mis cuentas</h2>
         <RouterLink
-          to="/cuentas"
+          :to="'/cuentas/' + a.id"
           class="row"
           v-for="a in accounts.filter((a) => a.currency === currency)"
           :key="a.id"
           ><Wallet /><b>{{ a.name }}</b
-          ><strong class="ml-auto">{{ fmt(a.balance) }}</strong></RouterLink
+          ><strong class="ml-auto text-right">{{ balanceText(a.balance, a) }}</strong></RouterLink
         >
         <p v-if="!accounts.some((a) => a.currency === currency)">
           No hay cuentas activas en esta moneda.
@@ -140,16 +170,16 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
         </article>
         <article class="panel">
           <h2>Gastos por categoría</h2>
-          <p v-if="!data.categories.length">Sin gastos este mes</p>
-          <div v-for="c in data.categories" :key="c.category" class="mt-4">
+          <p v-if="!spending.length">Sin gastos este mes</p>
+          <div v-for="c in spending" :key="c.category" class="mt-4">
             <div class="flex justify-between gap-2">
-              {{ c.category }}<b>{{ fmt(c.total) }}</b>
+              <span
+                >{{ c.category }} <small class="inline">{{ c.percent || '<1' }} %</small></span
+              ><b>{{ fmt(c.total) }}</b>
             </div>
-            <progress
-              class="w-full"
-              :max="Number(data.categories[0].total)"
-              :value="Number(c.total)"
-            />
+            <div class="meter" aria-hidden="true">
+              <i :style="{ width: c.percent + '%', background: c.color }" />
+            </div>
           </div>
         </article>
       </div>

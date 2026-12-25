@@ -21,6 +21,7 @@ import { IsOptional, IsString, Length, Matches, IsBoolean } from 'class-validato
 import type { Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { current } from './identity.js';
+import { addDefaultCategories } from './default-categories.js';
 import {
   secure,
   needsSetup,
@@ -165,12 +166,16 @@ export class UsersController {
   }
   @Post('users') async create(@Body() data: NewUser) {
     admin();
-    const [row] = await this.db.query(
-      "INSERT INTO app_users(username,password_hash,role) VALUES($1,$2,'user') ON CONFLICT DO NOTHING RETURNING id,username,role,enabled",
-      [data.username, await hashPassword(data.password)],
-    );
-    if (!row) throw new ConflictException('Usuario ya registrado');
-    return row;
+    const hash = await hashPassword(data.password);
+    return this.db.transaction(async (m) => {
+      const [row] = await m.query(
+        "INSERT INTO app_users(username,password_hash,role) VALUES($1,$2,'user') ON CONFLICT DO NOTHING RETURNING id,username,role,enabled",
+        [data.username, hash],
+      );
+      if (!row) throw new ConflictException('Usuario ya registrado');
+      await addDefaultCategories(m, row.id);
+      return row;
+    });
   }
   @Patch('users/:id')
   @HttpCode(204)

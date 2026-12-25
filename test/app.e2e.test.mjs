@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { createServer } from 'vite';
 
 const port = 3999;
 const base = `http://127.0.0.1:${port}`;
@@ -48,7 +49,7 @@ before(async () => {
     host: env.DB_HOST, port: Number(env.DB_PORT), database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD,
   });
   await db.connect();
-  await db.query('DROP TABLE IF EXISTS transactions, accounts, migrations, categories, web_sessions, login_limits, app_users, finance_owners, setup_codes; DROP FUNCTION IF EXISTS register_category(), ensure_owner()');
+  await db.query('DROP TABLE IF EXISTS balance_adjustments, sync_receipts, transactions, accounts, migrations, categories, web_sessions, login_limits, app_users, finance_owners, setup_codes; DROP FUNCTION IF EXISTS register_category(), ensure_owner()');
   await db.end();
   server = spawn('node', ['dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
   for (let i = 0; i < 100; i++) {
@@ -173,6 +174,84 @@ test('CSV: todo o nada, dryRun, punto y coma y fórmulas', async () => {
   assert.match((await call('/api/csv/export')).body, /,'=SUM\(A1\)/);
 });
 
+test('estado de cuenta: saldo por línea, movimientos intermedios y copia local', async () => {
+  const create = (name, initialBalance) =>
+    call('/api/accounts', { method: 'POST', body: { name, type: 'bank', initialBalance } });
+  const a = (await create('Origen', '100')).body;
+  const b = (await create('Destino', '0')).body;
+  const statement = async (id, query = '') =>
+    (await call(`/api/accounts/${id}/statement${query}`)).body;
+  const lines = async (id) => (await statement(id)).items.map((e) => [e.amount, e.previous, e.balance]);
+  const ids = [];
+  const add = async (data) => {
+    const r = await tx(data);
+    assert.equal(r.status, 201);
+    ids.push(r.body.id);
+    return r.body;
+  };
+  await add({ type: 'income', accountId: a.id, amount: '50', date: '2026-01-10' });
+  const move = await add({ type: 'transfer', accountId: a.id, destinationAccountId: b.id, amount: '30', date: '2026-01-20' });
+  assert.deepEqual(await lines(a.id), [['-30.00', '150.00', '120.00'], ['50.00', '100.00', '150.00']]);
+  assert.deepEqual(await lines(b.id), [['30.00', '0.00', '30.00']]);
+  assert.equal((await statement(b.id)).items[0].counterpartId, a.id);
+
+  // Un movimiento intermedio desplaza los saldos siguientes; editar la transferencia afecta a ambas.
+  await add({ type: 'expense', accountId: a.id, amount: '20', date: '2026-01-15' });
+  await call(`/api/transactions/${move.id}`, {
+    method: 'PUT',
+    body: { type: 'transfer', accountId: a.id, destinationAccountId: b.id, amount: '40', date: '2026-01-20' },
+  });
+  assert.deepEqual(await lines(a.id), [
+    ['-40.00', '130.00', '90.00'], ['-20.00', '150.00', '130.00'], ['50.00', '100.00', '150.00'],
+  ]);
+  assert.deepEqual(await lines(b.id), [['40.00', '0.00', '40.00']]);
+
+  await call(`/api/accounts/${a.id}`, { method: 'PATCH', body: { balance: '95', reason: 'Conteo' } });
+  // Misma fecha: decide el orden de creación.
+  for (const amount of ['1', '2', '3']) await add({ type: 'expense', accountId: a.id, amount, date: '2026-01-15' });
+  const full = await statement(a.id);
+  assert.equal(full.initialBalance, '100.00');
+  assert.deepEqual([full.items[0].kind, full.items[0].amount, full.items[0].description], ['adjustment', '5.00', 'Conteo']);
+  assert.equal(full.items[0].balance, (await balances()).Origen);
+
+  // Las páginas conservan los saldos y no repiten ni omiten líneas.
+  const paged = [];
+  let cursor = '';
+  do {
+    const page = await statement(a.id, `?limit=2${cursor && '&cursor=' + cursor}`);
+    paged.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual(paged, full.items);
+  assert.equal((await call(`/api/accounts/${a.id}/statement?cursor=xx`)).status, 400);
+
+  // La copia sin conexión debe dar exactamente el mismo resultado.
+  const vite = await createServer({
+    configFile: false, root: 'frontend', logLevel: 'error', appType: 'custom',
+    server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const ledger = await vite.ssrLoadModule('/src/services/ledger.ts');
+    globalThis.location ??= { origin: base };
+    const copy = (await call('/api/sync')).body;
+    for (const id of [a.id, b.id, bank.id, cash.id, usd.id])
+      assert.deepEqual(ledger.read(copy, `/api/accounts/${id}/statement`), await statement(id));
+
+    // Una edición local pasa la comprobación de conflictos del servidor.
+    const opId = crypto.randomUUID();
+    const op = {
+      ownerId: copy.ownerId, opId, id: move.id, resource: 'transactions', method: 'PUT',
+      payload: { type: 'transfer', accountId: a.id, destinationAccountId: b.id, amount: '35', date: '2026-01-20' },
+    };
+    ledger.apply(copy, op);
+    assert.equal((await call('/api/sync', { method: 'POST', body: op })).status, 201);
+    for (const id of [a.id, b.id])
+      assert.deepEqual(ledger.read(copy, `/api/accounts/${id}/statement`), await statement(id));
+  } finally {
+    await vite.close();
+  }
+});
+
 test('separa dos usuarios, sus datos y sus permisos',async()=>{
  const credentials={username:'segunda',password:'otra-clave-de-pruebas'}
  const user=await call('/auth/users',{method:'POST',body:credentials})
@@ -185,8 +264,11 @@ test('separa dos usuarios, sus datos y sus permisos',async()=>{
  assert.equal((await other('/api/accounts','POST',{name:'Banco',type:'bank'})).status,201)
  assert.equal((await other('/api/transactions','POST',{type:'expense',amount:'1',date:'2026-12-10',accountId:bank.id})).status,400)
  assert.equal((await other('/api/transactions')).body.total,0)
+ assert.equal((await other(`/api/accounts/${bank.id}/statement`)).status,404)
  assert.equal((await other('/api/dashboard')).body.accounts.length,1)
- assert.deepEqual((await other('/api/categories')).body,[])
+ const own=(await other('/api/categories')).body
+ assert.equal(own.length,9)
+ assert.ok(own.some(c=>c.type==='expense'&&c.name==='Comida')&&own.some(c=>c.type==='income'&&c.name==='Salario'))
  assert.equal((await other('/api/csv/export')).body.trim().split('\n').length,1)
  assert.equal((await call('/auth/users/'+user.body.id,{method:'PATCH',body:{enabled:false}})).status,204)
  assert.equal((await other('/api/accounts')).status,401)

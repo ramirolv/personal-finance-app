@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { X } from '@lucide/vue';
+import { LogOut, X } from '@lucide/vue';
 import { api } from '../services/http';
 import { useAuth } from '../stores/auth';
 import { useSync } from '../stores/sync';
@@ -171,5 +171,8 @@ function toggle(user: User) {
         </form>
       </details>
     </section>
+    <button class="w-full mt-5 danger" @click="auth.logoutSafe()">
+      <LogOut />{{ local.offline && local.active ? 'Bloquear copia' : 'Cerrar sesión' }}
+    </button>
   </dialog>
 </template>

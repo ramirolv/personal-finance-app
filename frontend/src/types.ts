@@ -34,6 +34,24 @@ export interface Tx {
   categoryId: string | null;
   category: string | null;
   description: string | null;
+  createdAt?: string;
+}
+export interface Entry {
+  id: string;
+  kind: keyof typeof types | 'adjustment';
+  date: string;
+  amount: string;
+  previous: string;
+  balance: string;
+  counterpartId: string | null;
+  categoryId: string | null;
+  category: string;
+  description: string;
+}
+export interface Statement {
+  initialBalance: string;
+  items: Entry[];
+  nextCursor: string | null;
 }
 export interface Summary {
   currency: string;
@@ -46,6 +64,13 @@ export interface Summary {
 }
 export const money = (value: string, currency = 'GTQ') =>
   new Intl.NumberFormat('es-GT', { style: 'currency', currency }).format(Number(value));
+/** En una tarjeta el saldo negativo es deuda: se dice con palabras en lugar de un signo. */
+export function balanceText(value: string, account?: { type: string; currency: string }) {
+  if (account?.type !== 'credit') return money(value, account?.currency);
+  const n = Number(value);
+  if (!n) return 'Sin deuda';
+  return (n < 0 ? 'Debes ' : 'A favor ') + money(String(Math.abs(n)), account.currency);
+}
 let zone: string | undefined;
 export function setZone(value: string) {
   zone = value;

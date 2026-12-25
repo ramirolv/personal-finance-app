@@ -7,10 +7,8 @@ function message(field: HTMLInputElement) {
     return field.type === 'file' ? 'Selecciona un archivo CSV.' : 'Completa este campo.';
   if (state.tooShort) return 'Usa al menos ' + field.minLength + ' caracteres.';
   if (state.patternMismatch)
-    return field.name === 'username'
-      ? 'Usa de 3 a 64 letras, números o los símbolos . _ @ -'
-      : 'Usa un color hexadecimal como #08795d.';
-  if (state.rangeUnderflow) return 'El importe mínimo es ' + field.min + '.';
+    return 'Usa de 3 a 64 letras, números o los símbolos . _ @ -';
+  if (state.rangeUnderflow) return Number(field.min) ? 'Escribe un monto mayor que cero.' : 'Escribe el monto sin signo.';
   if (state.stepMismatch) return 'Usa como máximo dos decimales.';
   return 'Revisa este valor.';
 }

@@ -26,14 +26,13 @@ async function upload(event: SubmitEvent) {
     );
     skipped.value = r.skippedRows;
     preview.value = check && r.imported > 0;
-    message.value =
-      (check ? 'Se importarían ' : 'Importados ') +
-      r.imported +
-      ' de ' +
-      r.rows +
-      ' · Omitidos ' +
-      r.skipped;
-    if (!check) await store.changed('Importación completada');
+    const repeated = r.skipped ? ` Repetidos que no se agregan: ${r.skipped}.` : '';
+    message.value = check
+      ? r.imported
+        ? `Todo bien. Movimientos listos para agregar: ${r.imported}.${repeated}`
+        : `No hay movimientos nuevos.${repeated}`
+      : `Movimientos agregados: ${r.imported}.${repeated}`;
+    if (!check) await store.changed('Movimientos agregados');
   } catch (e) {
     message.value = (e as Error).message;
     if (e instanceof ApiError) errors.value = e.rows;
@@ -46,51 +45,72 @@ async function upload(event: SubmitEvent) {
   <section>
     <h1>Archivos</h1>
     <article class="panel">
-      <h2>Exportar</h2>
-      <a class="row" download href="/api/csv/export"><Download />Descargar movimientos.csv</a>
+      <h2>Guardar una copia</h2>
+      <p>Descarga todos tus movimientos para abrirlos en Excel u otra hoja de cálculo.</p>
+      <a class="row" download href="/api/csv/export"><Download />Descargar mis movimientos</a>
     </article>
     <article class="panel">
-      <h2>Importar CSV</h2>
-      <a href="/api/csv/template" download class="row"
-        ><Download />Descargar plantilla personalizada</a
-      >
-      <p>
-        Completa las primeras ocho columnas. Las tres últimas contienen tus cuentas y categorías
-        activas como referencia.
-      </p>
-      <p>
-        Usa las columnas fecha (AAAA-MM-DD), tipo (gasto, ingreso o transferencia), cuenta y monto.
-        Las cuentas deben existir.
-      </p>
-      <p>Opcionales: cuenta_destino, monto_destino, categoria y descripcion.</p>
-      <p>
-        Se omiten coincidencias por fecha, tipo, cuenta de origen, monto y categoría. El destino y
-        la descripción no distinguen duplicados.
-      </p>
-      <form v-validate @submit.prevent="upload" class="grid gap-3 mt-4">
-        <label class="file-field"
-          ><span class="flex items-center gap-3"
-            ><FileUp />{{ filename || 'Elegir archivo CSV' }}</span
-          ><input
-            class="sr-only"
-            name="file"
-            type="file"
-            :disabled="busy"
-            @change="
-              filename = ($event.target as HTMLInputElement).files?.[0]?.name ?? '';
-              preview = false;
-              message = '';
-              errors = [];
-              skipped = [];
-            "
-            accept=".csv,text/csv"
-            required /></label
-        ><button :disabled="busy" value="check">Validar sin guardar</button
-        ><button class="add" :disabled="busy || !preview" value="import">Importar</button>
+      <h2>Agregar muchos movimientos a la vez</h2>
+      <form v-validate @submit.prevent="upload">
+        <ol class="steps">
+          <li>
+            <b>Descarga la plantilla</b>
+            <a href="/api/csv/template" download class="row"
+              ><Download />Descargar plantilla con mis cuentas</a
+            >
+          </li>
+          <li>
+            <b>Llénala en Excel y guárdala como CSV</b>
+            <p>Escribe un movimiento por fila: fecha, tipo, cuenta y monto.</p>
+            <details>
+              <summary>Ver cómo llenar cada columna</summary>
+              <ul class="help">
+                <li><b>fecha:</b> año-mes-día, por ejemplo 2026-12-25.</li>
+                <li><b>tipo:</b> gasto, ingreso o transferencia.</li>
+                <li><b>cuenta:</b> el nombre de una cuenta que ya exista.</li>
+                <li><b>monto:</b> con punto decimal y sin separador de miles.</li>
+                <li>
+                  <b>Opcionales:</b> categoria, descripcion y, en transferencias, cuenta_destino y
+                  monto_destino.
+                </li>
+                <li>Las tres últimas columnas son una guía con tus cuentas y categorías.</li>
+                <li>
+                  No se agrega una fila si ya existe otra con la misma fecha, tipo, cuenta, monto y
+                  categoría, aunque cambie la descripción o el destino.
+                </li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <b>Sube el archivo y revísalo</b>
+            <label class="file-field"
+              ><span class="flex items-center gap-3"
+                ><FileUp />{{ filename || 'Elegir archivo' }}</span
+              ><input
+                class="sr-only"
+                name="file"
+                type="file"
+                :disabled="busy"
+                @change="
+                  filename = ($event.target as HTMLInputElement).files?.[0]?.name ?? '';
+                  preview = false;
+                  message = '';
+                  errors = [];
+                  skipped = [];
+                "
+                accept=".csv,text/csv"
+                required
+            /></label>
+            <button v-if="!preview" class="add" :disabled="busy" value="check">
+              {{ busy ? 'Un momento…' : 'Revisar archivo' }}
+            </button>
+            <button v-else class="add" :disabled="busy" value="import">Agregar movimientos</button>
+          </li>
+        </ol>
       </form>
       <p role="status">{{ message }}</p>
       <details v-if="skipped.length">
-        <summary>Filas duplicadas</summary>
+        <summary>Ver filas repetidas</summary>
         {{ skipped.join(', ') }}
       </details>
       <ul>
@@ -99,3 +119,40 @@ async function upload(event: SubmitEvent) {
     </article>
   </section>
 </template>
+<style scoped>
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: 22px;
+  margin-top: 14px;
+}
+.steps > li {
+  counter-increment: step;
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding-left: 44px;
+}
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--wash);
+  font-weight: 700;
+}
+.steps .row {
+  padding: 4px 0;
+  text-align: left;
+}
+.help {
+  display: grid;
+  gap: 6px;
+  list-style: disc;
+  padding-left: 18px;
+}
+</style>

@@ -1,13 +1,30 @@
-import { toRefs, computed, watch } from 'vue';
+import { toRefs, computed, ref, watch } from 'vue';
 import { useAccounts } from '../stores/accounts';
 import type { Draft } from '../stores/drafts';
 export function useEditor(editor: Draft) {
   const accounts = useAccounts();
   const account = editor.kind === 'account' ? editor.item : undefined;
   const fields = toRefs(editor.fields);
-  const { balance, type, from, to } = fields;
+  const { balance, type, from, to, accountType } = fields;
 
   const adjusting = computed(() => account && Number(balance.value) !== Number(account.balance));
+  // Una deuda se escribe en positivo y se guarda como saldo negativo.
+  const debt = ref(Number(balance.value) > 0 ? 'credit' : 'debt');
+  const magnitude = computed({
+    get: () => String(balance.value).replace(/^-/, ''),
+    set: (value: string | number) => {
+      const text = String(value);
+      balance.value = debt.value === 'debt' && Number(text) ? '-' + text : text;
+    },
+  });
+  watch(debt, () => (magnitude.value = magnitude.value));
+  watch(accountType, (next, previous) => {
+    if (account) return;
+    if (next === 'credit') {
+      debt.value = 'debt';
+      magnitude.value = magnitude.value;
+    } else if (previous === 'credit') balance.value = magnitude.value;
+  });
   const tx = editor.kind === 'tx' ? editor.item : undefined;
   const options = computed(() =>
     accounts.accounts.filter(
@@ -31,5 +48,5 @@ export function useEditor(editor: Draft) {
         options.value.find((a) => a.id === to.value)?.currency,
   );
 
-  return { ...fields, account, tx, adjusting, transfer, pair, accountLabels, fx };
+  return { ...fields, debt, magnitude, account, tx, adjusting, transfer, pair, accountLabels, fx };
 }

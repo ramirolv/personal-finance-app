@@ -5,18 +5,20 @@ import { useAccounts } from '../stores/accounts';
 import PickField from '../components/PickField.vue';
 import DeleteButton from '../components/DeleteButton.vue';
 import { useInfiniteScroll } from '../composables/useInfiniteScroll';
-import { onUnmounted, watch, computed } from 'vue';
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Plus } from '@lucide/vue';
+import { onUnmounted, watch, computed, ref } from 'vue';
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, ChevronDown } from '@lucide/vue';
 import { icons as categoryIcons } from '../components/categoryIcons';
 import { storeToRefs } from 'pinia';
 import { useTransactions } from '../stores/transactions';
 import { useFinance } from '../stores/finance';
+import { useUi } from '../stores/ui';
 import { today, money, types, type Tx } from '../types';
 
 const drafts = useDrafts();
 const categoryStore = useCategories();
 const accountStore = useAccounts();
 const store = useFinance();
+const ui = useUi();
 const transactions = useTransactions();
 const { items, more, loading, error } = storeToRefs(transactions);
 const { filters, load } = transactions;
@@ -41,31 +43,58 @@ const groups = computed(() => {
   }
   return [...result];
 });
-const periods = ['7D', '30D', '12S', '6M', '1A', 'Todo'];
-function period(label: string) {
-  const days = label === '7D' ? 7 : label === '30D' ? 30 : label === '12S' ? 84 : 0;
-  const end = new Date(today() + 'T12:00:00Z');
-  end.setUTCDate(end.getUTCDate() - days + 1);
-  if (label === '6M' || label === '1A') {
-    const day = end.getUTCDate();
-    end.setUTCDate(1);
-    end.setUTCMonth(end.getUTCMonth() - (label === '6M' ? 6 : 12));
-    const last = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
-    end.setUTCDate(Math.min(last, day) + 1);
-  }
-  filters.from = label === 'Todo' ? '' : end.toISOString().slice(0, 10);
-  filters.to = label === 'Todo' ? '' : today();
-}
+const periods = computed(() => {
+  const [y, m, d] = today().split('-').map(Number);
+  const iso = (year: number, month: number, day: number) =>
+    new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+  const monday = d - ((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7);
+  return [
+    { label: 'Esta semana', from: iso(y, m - 1, monday), to: iso(y, m - 1, monday + 6) },
+    { label: 'Este mes', from: iso(y, m - 1, 1), to: iso(y, m, 0) },
+    { label: 'Este año', from: iso(y, 0, 1), to: iso(y, 11, 31) },
+    { label: 'Todo', from: '', to: '' },
+  ];
+});
+// Con una cuenta archivada no se podría volver a crear: en ese caso se pide confirmación.
+const restorable = (t: Tx) =>
+  [t.accountId, t.destinationAccountId].every((id) => !id || !accounts.value.get(id)?.archived);
+const removing = ref(false);
 async function remove(t: Tx) {
-  await transactions.remove(t.id);
-  await store.changed('Movimiento eliminado');
+  if (removing.value) return;
+  removing.value = true;
+  try {
+    const undo = restorable(t) ? () => void restore(t) : null;
+    await transactions.remove(t.id);
+    await store.changed('Movimiento borrado', undo);
+  } finally {
+    removing.value = false;
+  }
+}
+async function restore(t: Tx) {
+  ui.undo = null;
+  try {
+    await transactions.save({
+      type: t.type,
+      date: t.date,
+      accountId: t.accountId,
+      amount: t.amount,
+      description: t.description ?? '',
+      ...(t.categoryId ? { categoryId: t.categoryId } : {}),
+      ...(t.destinationAccountId
+        ? { destinationAccountId: t.destinationAccountId, destinationAmount: t.destinationAmount }
+        : {}),
+    });
+    await store.changed('Movimiento recuperado');
+  } catch {
+    ui.notice = 'No se pudo recuperar. Inténtalo de nuevo.';
+    ui.undo = () => void restore(t);
+  }
 }
 </script>
 <template>
   <section>
     <div class="heading">
       <h1>Movimientos</h1>
-      <button class="add ml-auto" @click="drafts.movement()"><Plus />Movimiento</button>
     </div>
     <article class="panel">
       <details>
@@ -85,9 +114,15 @@ async function remove(t: Tx) {
           <label>Buscar<input type="search" maxlength="100" v-model="filters.q" /></label>
         </div>
       </details>
-      <div class="flex justify-between gap-1 mb-3">
-        <button v-for="label in periods" :key="label" class="range" @click="period(label)">
-          {{ label }}
+      <div class="flex flex-wrap justify-between gap-1 mb-3">
+        <button
+          v-for="p in periods"
+          :key="p.label"
+          class="range"
+          :aria-pressed="filters.from === p.from && filters.to === p.to"
+          @click="Object.assign(filters, { from: p.from, to: p.to })"
+        >
+          {{ p.label }}
         </button>
       </div>
       <div v-for="[start, rows] in groups" :key="start">
@@ -128,10 +163,12 @@ async function remove(t: Tx) {
                     })
               }}</small></span
             >
+            <ChevronDown class="chevron" />
           </summary>
           <div class="actions justify-end">
             <span>{{ types[t.type] }}</span><button @click="drafts.movement(t)">Editar</button
-            ><DeleteButton subject="este movimiento" @accept="remove(t)" />
+            ><button v-if="restorable(t)" :disabled="removing" @click="remove(t)">Borrar</button
+            ><DeleteButton v-else subject="este movimiento" @accept="remove(t)" />
           </div>
         </details>
       </div>
@@ -148,14 +185,14 @@ async function remove(t: Tx) {
 <style scoped>
 .week {
   background: var(--page);
-  font-size: 13px;
+  font-size: 0.875rem;
   padding: 9px 12px;
   border-radius: 10px;
   color: var(--hint);
 }
 .entry summary {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, auto) 18px;
   gap: 10px;
   align-items: center;
   list-style: none;
@@ -171,8 +208,15 @@ async function remove(t: Tx) {
 .entry:last-child {
   margin-bottom: 14px;
 }
-.entry summary > span:last-child {
+.entry summary > .text-right {
   max-width: 36vw;
+}
+.chevron {
+  width: 18px;
+  color: var(--hint);
+}
+.entry[open] .chevron {
+  rotate: 180deg;
 }
 .expense {
   color: var(--red);
@@ -187,12 +231,18 @@ async function remove(t: Tx) {
 }
 .range {
   flex: 1;
-  font-size: 12px;
+  line-height: 1.2;
+  padding: 4px 6px;
+  font-size: 0.875rem;
   border-radius: 10px;
   background: var(--page);
 }
-.range:hover,
-.range:focus-visible {
+.range[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+.range:not([aria-pressed='true']):hover,
+.range:not([aria-pressed='true']):focus-visible {
   background: var(--wash);
 }
 </style>

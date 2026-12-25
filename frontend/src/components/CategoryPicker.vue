@@ -7,6 +7,7 @@ import { useCategories } from '../stores/categories';
 import type { Category } from '../types';
 
 const categories = useCategories();
+// Colores probados con iconos blancos.
 const palette = [
   '#08795d',
   '#16737e',
@@ -56,8 +57,8 @@ async function save(archive = false) {
 <template>
   <div>
     <input type="hidden" v-if="selected" name="categoryId" :value="selected.id" />
-    <div class="flex items-center justify-between">
-      <b>Categoría</b
+    <div class="flex flex-wrap items-center justify-between">
+      <b>Categoría (opcional)</b
       ><button
         type="button"
         @click="
@@ -68,7 +69,7 @@ async function save(archive = false) {
         <Settings2 />Administrar
       </button>
     </div>
-    <div class="grid grid-cols-4 gap-2">
+    <div class="choices">
       <button
         v-for="c in list.filter((c) => !c.archived || c.id === chosen)"
         type="button"
@@ -133,14 +134,6 @@ async function save(archive = false) {
                 }}</span>
               </button>
             </div>
-            <label
-              >Color personalizado<input
-                v-model="draft.color"
-                maxlength="7"
-                required
-                pattern="#[0-9A-Fa-f]{6}"
-                placeholder="#08795d"
-            /></label>
           </fieldset>
           <small v-if="draft.id">El cambio de nombre se aplicará también al historial.</small>
           <p v-if="error" role="alert">{{ error }}</p>
@@ -163,12 +156,18 @@ async function save(archive = false) {
   </div>
 </template>
 <style scoped>
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: 8px;
+}
 .choice {
   flex-direction: column;
   justify-content: start;
   overflow-wrap: anywhere;
   padding: 6px 2px;
-  font-size: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
   border-radius: 14px;
 }
 .choice[aria-pressed='true'] {

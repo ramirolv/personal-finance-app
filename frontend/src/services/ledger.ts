@@ -1,4 +1,4 @@
-import { today, type Account, type Category, type Tx } from '../types';
+import { today, type Account, type Category, type Entry, type Statement, type Tx } from '../types';
 export interface Ledger {
   ownerId: string;
   settings: { currency: string; currencies: string[]; timeZone: string };
@@ -6,6 +6,7 @@ export interface Ledger {
   categories: Category[];
   transactions: Tx[];
   adjustments: {
+    id?: string;
     accountId: string;
     day: string;
     date: string;
@@ -42,6 +43,77 @@ function txAmount(v: string, type: Tx['type']) {
   }
   // Gastos y origen de transferencias se almacenan como negativo.
   return decimal(value > 0 ? -value : value);
+}
+// Mismo formato que el servidor (microsegundos) para ordenar como texto.
+const stamp = () => new Date().toISOString().replace('Z', '000Z');
+type Line = Omit<Entry, 'amount' | 'previous' | 'balance'> & { at: string; value: number };
+/** Efecto de cada operación sobre una cuenta; equivale a ENTRIES en el servidor. */
+function entries(l: Ledger, account: string) {
+  const lines: Line[] = [];
+  for (const t of l.transactions) {
+    const line = {
+      id: t.id,
+      kind: t.type,
+      date: t.date,
+      at: t.createdAt ?? '',
+      description: t.description ?? '',
+    };
+    if (t.accountId === account)
+      lines.push({
+        ...line,
+        value: cents(t.amount),
+        counterpartId: t.destinationAccountId,
+        categoryId: t.categoryId,
+        category: t.category ?? '',
+      });
+    if (t.destinationAccountId === account)
+      lines.push({
+        ...line,
+        value: cents(t.destinationAmount!),
+        counterpartId: t.accountId,
+        categoryId: null,
+        category: '',
+      });
+  }
+  for (const a of l.adjustments)
+    if (a.accountId === account)
+      lines.push({
+        id: a.id ?? a.date,
+        kind: 'adjustment',
+        date: a.day,
+        at: a.date,
+        value: cents(a.target) - cents(a.previous),
+        counterpartId: null,
+        categoryId: null,
+        category: '',
+        description: a.reason,
+      });
+  return lines;
+}
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+function statement(l: Ledger, id: string, start: number, limit: number): Statement {
+  const account = l.accounts.find((a) => a.id === id);
+  if (!account) throw Error('La cuenta ya no existe.');
+  let total = cents(account.initialBalance);
+  const items = entries(l, id)
+    .sort((a, b) => compare(a.date, b.date) || compare(a.at, b.at) || compare(a.id, b.id))
+    .map(({ at, value, ...line }): Entry => {
+      const previous = total;
+      total += value;
+      return {
+        ...line,
+        amount: decimal(value),
+        previous: decimal(previous),
+        balance: decimal(total),
+      };
+    })
+    .reverse();
+  const end = start + limit;
+  return {
+    initialBalance: account.initialBalance,
+    items: items.slice(start, end),
+    nextCursor: end < items.length ? String(end) : null,
+  };
 }
 function balances(l: Ledger, day = today()) {
   const totals = new Map(l.accounts.map((a) => [a.id, cents(a.initialBalance)]));
@@ -113,6 +185,13 @@ export function read(l: Ledger, path: string) {
   if (pathname === '/api/accounts') return balances(l);
   if (pathname.endsWith('/adjustments'))
     return l.adjustments.filter((a) => a.accountId === pathname.split('/')[3]);
+  if (pathname.endsWith('/statement'))
+    return statement(
+      l,
+      pathname.split('/')[3],
+      Number(q.get('cursor')),
+      Number(q.get('limit') || 50),
+    );
   if (pathname === '/api/categories') return l.categories;
   if (pathname === '/api/dashboard') return dashboard(l, q.get('month') || today().slice(0, 7));
   const account = q.get('accountId'),
@@ -126,7 +205,11 @@ export function read(l: Ledger, path: string) {
         t.date <= (q.get('to') || '9999') &&
         [t.category, t.description].some((v) => (v || '').toLowerCase().includes(term)),
     )
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    .sort((a, b) => 
+        compare(b.date, a.date) ||
+        compare(b.createdAt ?? '', a.createdAt ?? '') ||
+        compare(b.id, a.id),
+    );
   const start = Number(q.get('cursor')),
     end = start + Number(q.get('limit') || 25);
   return { items: rows.slice(start, end), nextCursor: end < rows.length ? String(end) : null };
@@ -141,6 +224,8 @@ export function apply(l: Ledger, op: Change) {
   if (old) {
     op.before = { ...old };
     if ('balance' in op.before) Reflect.deleteProperty(op.before, 'balance');
+    // El servidor compara con la vista pública, que no incluye la fecha de creación.
+    Reflect.deleteProperty(op.before, 'createdAt');
   }
   if (method === 'DELETE') {
     if (
@@ -171,6 +256,7 @@ export function apply(l: Ledger, op: Change) {
       accountId: p.accountId,
       date: p.date,
       amount: txAmountValue,
+      createdAt: (old as Tx)?.createdAt ?? stamp(),
       description: p.description?.trim() || '',
       categoryId: category?.id || null,
       category: category?.name || '',
@@ -216,9 +302,10 @@ export function apply(l: Ledger, op: Change) {
         if (amount(p.expectedBalance) !== current.balance || current.archived)
           throw Error('Revisa el saldo de la cuenta.');
         l.adjustments.unshift({
+          id: op.opId,
           accountId: id,
           day: today(),
-          date: new Date().toISOString(),
+          date: stamp(),
           previous: current.balance,
           target: amount(p.balance),
           reason: p.reason,
