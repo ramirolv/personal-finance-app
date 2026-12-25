@@ -52,4 +52,19 @@ td button { padding: .1rem .5rem; margin-right: .25rem; font-size: .85rem; }
 .pager { align-items: center; justify-content: flex-end; margin-top: .75rem; }
 #message { position: sticky; top: .5rem; background: var(--surface); border: 2px solid var(--text);
   border-radius: 8px; padding: .5rem 1rem; }
+.connection-status { position: sticky; top: .5rem; z-index: 2; margin: .5rem 0; padding: .65rem .9rem;
+  border: 1px solid #d97706; border-radius: 8px; background: #fff7ed; color: #7c2d12; }
+@media (max-width: 600px) {
+  body { padding: .75rem; }
+  header { align-items: stretch; }
+  nav { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .2rem; }
+  nav button { flex: 1 0 auto; min-height: 44px; }
+  button, .button, input, select { min-height: 44px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .tile { padding: .75rem; }
+  .tile strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+  form:not(.filters) { grid-template-columns: minmax(0, 1fr); }
+  .wide, .actions { grid-column: auto; }
+}
 code { font-size: .85em; }

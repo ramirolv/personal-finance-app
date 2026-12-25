@@ -4,6 +4,22 @@ const TYPES = { income: 'Ingreso', expense: 'Gasto', transfer: 'Transferencia' }
 const ACCOUNT_TYPES = { bank: 'Banco', savings: 'Ahorro', cash: 'Efectivo', credit: 'Tarjeta de crédito', other: 'Otra' };
 const state = { accounts: [], page: 1, editTx: null, editAccount: null, dashboard: null };
 
+function updateConnectionStatus() {
+  $('#connection-status').hidden = navigator.onLine;
+}
+
+window.addEventListener('online', updateConnectionStatus);
+window.addEventListener('offline', updateConnectionStatus);
+updateConnectionStatus();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+      console.warn('No se pudo activar el modo instalable', error);
+    });
+  });
+}
+
 // Todo texto del usuario entra por textContent: nunca se usa innerHTML.
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
