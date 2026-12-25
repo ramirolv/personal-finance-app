@@ -40,7 +40,7 @@ export class CsvService {
       t.destinationAccountId ? escapeCell(accounts.get(t.destinationAccountId)!) : '',
       fromCents(t.amount),
       t.destinationAmount === null ? '' : fromCents(t.destinationAmount),
-      escapeCell(t.category), escapeCell(t.description),
+      t.type === 'transfer' ? '' : escapeCell(t.category), escapeCell(t.description),
     ]);
     // BOM para que Excel reconozca UTF-8
     return '\uFEFF' + stringify([COLUMNS, ...rows]);

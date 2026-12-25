@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import CategoryPicker from './CategoryPicker.vue';
 import { X } from '@lucide/vue';
 import { Button } from './ui';
 import { useFinance } from '../stores/finance';
@@ -145,16 +146,12 @@ async function save(event: Event) {
             step="0.01"
             required
         /></label>
-        <label
-          >Categoría<input
-            name="category"
-            :value="tx?.category ?? ''"
-            maxlength="60"
-            list="categories"
-        /></label>
-        <datalist id="categories">
-          <option v-for="c in store.categories" :key="c" :value="c" />
-        </datalist>
+        <CategoryPicker
+          v-if="type !== 'transfer'"
+          :key="type"
+          :kind="type"
+          :initial="type === tx?.type ? tx.category : null"
+        />
         <label
           >Descripción<input name="description" :value="tx?.description ?? ''" maxlength="250"
         /></label>

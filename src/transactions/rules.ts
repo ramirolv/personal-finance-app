@@ -55,7 +55,7 @@ export function validateTx(input: TxInput, accounts: Map<string, Account>): { da
     errors.push('solo las transferencias llevan cuenta o monto destino');
   }
 
-  const category = text(input.category, 'categoria', 60, errors);
+  const category = type === 'transfer' ? '' : text(input.category, 'categoria', 60, errors);
   const description = text(input.description, 'descripcion', 250, errors);
   if (errors.length) return { errors };
   return {

@@ -15,6 +15,14 @@ export interface Account {
   initialBalance: string;
   archived: boolean;
 }
+export interface Category {
+  id: string;
+  type: 'income' | 'expense';
+  name: string;
+  icon: string;
+  color: string;
+  archived: boolean;
+}
 export interface Tx {
   id: string;
   type: keyof typeof types;

@@ -494,3 +494,16 @@ dialog button[aria-label] {
     transform: scale(0.96);
   }
 }
+.badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  background: #526b81;
+  color: white;
+  border-radius: 50%;
+}
+.badge svg {
+  filter: drop-shadow(0 1px 2px #0006);
+}

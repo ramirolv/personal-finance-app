@@ -36,7 +36,7 @@ const view = (t: Transaction) => ({
   accountId: t.accountId, destinationAccountId: t.destinationAccountId,
   amount: fromCents(t.amount),
   destinationAmount: t.destinationAmount === null ? null : fromCents(t.destinationAmount),
-  category: t.category, description: t.description,
+  category: t.type === 'transfer' ? '' : t.category, description: t.description,
 });
 
 @Injectable()
@@ -56,7 +56,7 @@ export class TransactionsService {
     if (f.from) query.andWhere('t.date >= :from', { from: f.from });
     if (f.to) query.andWhere('t.date <= :to', { to: f.to });
     if (f.q) {
-      query.andWhere('(t.description ILIKE :q OR t.category ILIKE :q)', { q: `%${f.q.replace(/[\\%_]/g, '\\$&')}%` });
+      query.andWhere('(t.description ILIKE :q OR (t.type <> \'transfer\' AND t.category ILIKE :q))', { q: `%${f.q.replace(/[\\%_]/g, '\\$&')}%` });
     }
     const [items, total] = await query
       .orderBy('t.date', 'DESC').addOrderBy('t.createdAt', 'DESC').addOrderBy('t.id', 'ASC')

@@ -25,9 +25,6 @@ watch(
       summaries.value = currencies;
       if (!currencies.some((c) => c.currency === currency.value))
         currency.value = currencies[0]?.currency ?? 'GTQ';
-      store.categories = [
-        ...new Set(currencies.flatMap((c) => c.categories.map((x) => x.category))),
-      ].filter((c) => c !== 'Sin categoría');
     } catch {
       if (active) error.value = 'No se pudo cargar el resumen.';
     } finally {
