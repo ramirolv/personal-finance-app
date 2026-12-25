@@ -16,6 +16,7 @@ export interface Ledger {
 }
 export type Resource = 'transactions' | 'accounts' | 'categories';
 export interface Change {
+  skipped?: boolean;
   ownerId: string;
   opId: string;
   id: string;

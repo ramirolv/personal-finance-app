@@ -66,11 +66,23 @@ const pending = ref(true),
   error = ref(''),
   offline = ref(!navigator.onLine);
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('finanzas-session') : null;
+watch(
+  () => local.conflict,
+  () => (confirmDiscard.value = false),
+);
 async function logoutSafe() {
+  if (offline.value && local.active) {
+    selected.value = me.value!.id;
+    available.value = [selected.value];
+    lock();
+    phase.value = 'unlock';
+    error.value = 'Copia bloqueada. Para cerrar la sesión del servidor, vuelve a conectarte.';
+    return;
+  }
   try {
     await logout();
   } catch {
-    store.notice = 'No se pudo cerrar la sesión. Reintenta con conexión.';
+    error.value = store.notice = 'No se pudo cerrar la sesión. Reintenta con conexión.';
   }
 }
 function lock() {
@@ -108,6 +120,12 @@ async function start(event?: Event) {
   try {
     available.value = await copies().catch(() => []);
     if (attempt !== revision) return;
+    if (!event && !navigator.onLine && available.value.length) {
+      verified = undefined;
+      selected.value = available.value[0];
+      phase.value = 'unlock';
+      return;
+    }
     if (event) {
       const form = event.target as HTMLFormElement;
       const data = new FormData(form);
@@ -185,7 +203,7 @@ void start();
 </script>
 <template>
   <p
-    v-if="offline && !local.active"
+    v-if="offline && !local.active && phase !== 'unlock'"
     role="status"
     class="bg-amber-100 text-amber-950 text-center p-2"
   >
@@ -223,6 +241,14 @@ void start();
       /></label>
       <p v-if="error" role="alert">{{ error }}</p>
       <Button type="submit" :disabled="pending">{{ pending ? 'Abriendo…' : 'Desbloquear' }}</Button>
+      <button
+        v-if="verified"
+        type="button"
+        :disabled="pending"
+        @click="enter(verified, revision).catch(() => (error = 'No se pudo conectar.'))"
+      >
+        Usar solo el servidor sin sincronizar la copia
+      </button>
       <button type="button" v-if="verified" :disabled="pending" @click="logoutSafe">
         Cerrar sesión
       </button>
@@ -314,8 +340,15 @@ void start();
       <button class="ml-auto md:ml-0 logout" aria-label="Mi perfil" @click="profile = true">
         <UserRound /><span class="hidden md:inline">Mi perfil</span>
       </button>
-      <button aria-label="Cerrar sesión" title="Cerrar sesión" class="logout" @click="logoutSafe">
-        <LogOut /><span class="hidden md:inline">Cerrar sesión</span>
+      <button
+        :aria-label="offline && local.active ? 'Bloquear copia' : 'Cerrar sesión'"
+        :title="offline && local.active ? 'Bloquear copia' : 'Cerrar sesión'"
+        class="logout"
+        @click="logoutSafe"
+      >
+        <LogOut /><span class="hidden md:inline">{{
+          offline && local.active ? 'Bloquear copia' : 'Cerrar sesión'
+        }}</span>
       </button>
     </header>
     <Profile
@@ -347,12 +380,12 @@ void start();
         <button v-if="!offline && !local.syncing" @click="sync()">Sincronizar ahora</button>
         <template v-if="local.conflict && !offline && !local.syncing">
           <button v-if="!confirmDiscard" @click="confirmDiscard = true">
-            Descartar cambios pendientes…
+            Descartar este cambio…
           </button>
           <template v-else>
             <p>
-              Se perderán todos los cambios que el servidor aún no recibió. Los ya aceptados se
-              conservarán.
+              Se omitirá solo el cambio indicado. Los demás se enviarán en orden y la vista se
+              actualizará al finalizar.
             </p>
             <button @click="confirmDiscard = false">Cancelar</button>
             <button
@@ -361,7 +394,7 @@ void start();
                 sync(true);
               "
             >
-              Descartar y recuperar datos del servidor
+              Descartar este cambio y continuar
             </button>
           </template>
         </template>

@@ -8,7 +8,7 @@ export const local = reactive({
   count: 0,
   syncing: false,
   issue: '',
-  conflict: false,
+  conflict: '',
   stale: false,
 });
 type Vault = Awaited<ReturnType<typeof openVault>>;
@@ -18,13 +18,13 @@ let retry: number | undefined;
 let backoff = 5000;
 function update() {
   local.active = !!vault;
-  local.count = vault?.data.queue.length ?? 0;
+  local.count = vault?.data.queue.filter((op) => !op.skipped).length ?? 0;
 }
 export function closeVault() {
   generation++;
   clearTimeout(retry);
   vault = undefined;
-  Object.assign(local, { syncing: false, issue: '', conflict: false, stale: false });
+  Object.assign(local, { syncing: false, issue: '', conflict: '', stale: false });
   update();
 }
 async function snapshot(id: string) {
@@ -43,7 +43,8 @@ export async function activate(id: string, password: string, me?: Identity) {
   return opened.data.me;
 }
 export async function disable() {
-  if (!vault || local.count || local.syncing) throw Error('Sincroniza antes de eliminar la copia.');
+  if (!vault || vault.data.queue.length || local.syncing)
+    throw Error('Sincroniza antes de eliminar la copia.');
   await vault.commit(null);
   closeVault();
 }
@@ -60,16 +61,26 @@ function schedule() {
 export async function sync(discard = false) {
   const v = vault;
   if (!v || local.syncing || !navigator.onLine) return;
+  let current: Change | undefined;
   local.syncing = true;
   clearTimeout(retry);
   try {
     // La cola solo se recorta al guardar la nueva copia. Los reintentos usan los mismos IDs.
+    if (discard && local.conflict) {
+      const queue = v.data.queue.map((op) =>
+        op.opId === local.conflict ? { ...op, skipped: true } : op,
+      );
+      await save(v, { ...v.data, queue });
+      local.conflict = '';
+    }
     const batch = v.data.queue;
-    if (!discard)
-      for (const op of batch) {
-        if (v !== vault) return;
-        await request('/api/sync', 'POST', op);
-      }
+    for (const op of batch) {
+      if (v !== vault) return;
+      if (op.skipped) continue;
+      current = op;
+      await request('/api/sync', 'POST', op);
+      current = undefined;
+    }
     const ledger = await snapshot(v.data.me.id);
     if (v !== vault) return;
     // Un cambio local durante la petición invalida esta instantánea.
@@ -79,14 +90,36 @@ export async function sync(discard = false) {
     }
     await save(v, { ...v.data, ledger, queue: [] });
     if (v !== vault) return;
-    Object.assign(local, { issue: '', conflict: false, stale: false });
+    Object.assign(local, { issue: '', conflict: '', stale: false });
     backoff = 5000;
     window.dispatchEvent(new Event('ledger-refresh'));
   } catch (e) {
     if (v !== vault) return;
-    local.conflict = e instanceof ApiError && [400, 404, 409, 422].includes(e.status);
+    local.conflict =
+      current && e instanceof ApiError && [400, 404, 409, 422].includes(e.status)
+        ? current.opId
+        : '';
     local.issue =
       e instanceof ApiError ? e.message : 'No se pudo sincronizar. Se conserva la copia local.';
+    if (current && local.conflict) {
+      const item = { ...current.before, ...current.payload } as Record<string, string>;
+      const label = { transactions: 'Movimiento', accounts: 'Cuenta', categories: 'Categoría' }[
+        current.resource
+      ];
+      const action =
+        current.method === 'DELETE' ? 'eliminar' : current.method === 'POST' ? 'crear' : 'editar';
+      local.issue = [
+        label,
+        action,
+        item.name,
+        item.date,
+        item.amount,
+        item.description,
+        local.issue,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    }
     local.stale = true;
     if (!local.conflict && (!(e instanceof ApiError) || e.status >= 500)) schedule();
   } finally {
@@ -95,7 +128,7 @@ export async function sync(discard = false) {
 }
 window.addEventListener('online', () => void sync());
 window.addEventListener('offline', () => {
-  local.stale = true;
+  if (vault) local.stale = true;
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && vault && !local.conflict) void sync();
@@ -111,7 +144,8 @@ export async function api<T = void>(path: string, method = 'GET', payload?: obje
     return result;
   }
   if (method === 'GET') return structuredClone(read(v.data.ledger, path)) as T;
-  if (local.conflict) throw Error('Resuelve el conflicto de sincronización antes de guardar.');
+  if (local.conflict || v.data.queue.some((op) => op.skipped))
+    throw Error('Resuelve el conflicto de sincronización antes de guardar.');
   const next = structuredClone(v.data);
   const opId = crypto.randomUUID();
   const op: Change = {
