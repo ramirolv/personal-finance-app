@@ -1,4 +1,10 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, type ValueTransformer } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  type ValueTransformer,
+} from 'typeorm';
 
 const cents: ValueTransformer = {
   to: (v: unknown) => v,
@@ -12,7 +18,7 @@ export type TxType = (typeof TX_TYPES)[number];
 
 @Entity('accounts')
 export class Account {
- @Column({type:'uuid',name:'owner_id'}) ownerId:string;
+  @Column({ type: 'uuid', name: 'owner_id' }) ownerId: string;
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar' }) name: string;
   @Column({ type: 'varchar' }) type: AccountType;
@@ -24,14 +30,18 @@ export class Account {
 
 @Entity('transactions')
 export class Transaction {
- @Column({type:'uuid',name:'owner_id',primary:true}) ownerId:string;
+  @Column({ type: 'uuid', name: 'owner_id', primary: true }) ownerId: string;
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar' }) type: TxType;
   @Column({ type: 'date' }) date: string;
   @Column({ type: 'uuid', name: 'account_id' }) accountId: string;
-  @Column({ type: 'uuid', name: 'destination_account_id', nullable: true }) destinationAccountId: string | null;
+  @Column({ type: 'uuid', name: 'destination_account_id', nullable: true }) destinationAccountId:
+    string | null;
   @Column({ type: 'bigint', transformer: cents }) amount: number;
-  @Column({ type: 'bigint', name: 'destination_amount', nullable: true, transformer: cents }) destinationAmount: number | null;
+  @Column({ type: 'bigint', name: 'destination_amount', nullable: true, transformer: cents })
+  destinationAmount: number | null;
+  @Column({ type: 'uuid', name: 'category_id', nullable: true, insert: false, update: false })
+  categoryId: string | null;
   @Column({ type: 'varchar', default: '' }) category: string;
   @Column({ type: 'varchar', default: '' }) description: string;
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' }) createdAt: Date;

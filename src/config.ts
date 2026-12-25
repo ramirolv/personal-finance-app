@@ -1,3 +1,4 @@
+import { currencies } from './money.js';
 import { readFileSync } from 'node:fs';
 
 /** Lee VAR, o el archivo indicado en VAR_FILE (Docker secrets). */
@@ -21,6 +22,8 @@ export function loadConfig() {
     },
     currency: env('DEFAULT_CURRENCY', 'GTQ'),
   };
+  if (!currencies.includes(config.currency))
+    throw new Error('DEFAULT_CURRENCY no es una moneda válida');
   return config;
 }
 

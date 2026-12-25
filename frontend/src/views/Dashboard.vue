@@ -3,10 +3,12 @@ import { computed, ref, watch } from 'vue';
 import { ArrowDownLeft, ArrowUpRight, Wallet } from '@lucide/vue';
 import { useFinance } from '../stores/finance';
 import { api } from '../services/api';
-import { money, today, type Summary } from '../types';
+import { money, today, type Account, type Summary } from '../types';
 const store = useFinance();
 const month = ref(today().slice(0, 7)),
-  currency = ref(''),
+  currency = ref(store.settings!.currency),
+  accounts = ref<Account[]>([]),
+  cutoff = ref(''),
   summaries = ref<Summary[]>([]),
   loading = ref(false),
   error = ref('');
@@ -18,13 +20,19 @@ watch(
     loading.value = true;
     error.value = '';
     try {
-      const { currencies } = await api<{ currencies: Summary[] }>(
+      const {
+        currencies,
+        accounts: rows,
+        cutoff: date,
+      } = await api<{ currencies: Summary[]; accounts: Account[]; cutoff: string }>(
         '/api/dashboard?month=' + (month.value || today().slice(0, 7)),
       );
       if (!active) return;
+      accounts.value = rows;
+      cutoff.value = date;
       summaries.value = currencies;
       if (!currencies.some((c) => c.currency === currency.value))
-        currency.value = currencies[0]?.currency ?? 'GTQ';
+        currency.value = currencies[0]?.currency ?? store.settings!.currency;
     } catch {
       if (active) error.value = 'No se pudo cargar el resumen.';
     } finally {
@@ -44,11 +52,13 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
   <section>
     <div class="heading">
       <h1>Resumen</h1>
-      <input class="ml-auto" aria-label="Mes" type="month" v-model="month" /><select
-        aria-label="Moneda"
-        v-if="summaries.length"
-        v-model="currency"
-      >
+      <input
+        class="ml-auto"
+        aria-label="Mes"
+        type="month"
+        :max="today().slice(0, 7)"
+        v-model="month"
+      /><select aria-label="Moneda" v-if="summaries.length" v-model="currency">
         <option v-for="c in summaries" :key="c.currency">{{ c.currency }}</option>
       </select>
     </div>
@@ -57,7 +67,8 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
     <template v-else-if="data">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="hero col-span-2 row-span-2">
-          <span>Saldo total</span><strong>{{ fmt(data.balance) }}</strong>
+          <span>Saldo al {{ cutoff }}</span
+          ><strong>{{ fmt(data.balance) }}</strong>
         </div>
         <div class="panel metric">
           <span><ArrowDownLeft />Ingresos</span><strong>{{ fmt(data.income) }}</strong>
@@ -74,12 +85,12 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
         <RouterLink
           to="/cuentas"
           class="row"
-          v-for="a in store.active.filter((a) => a.currency === currency)"
+          v-for="a in accounts.filter((a) => a.currency === currency)"
           :key="a.id"
           ><Wallet /><b>{{ a.name }}</b
           ><strong class="ml-auto">{{ fmt(a.balance) }}</strong></RouterLink
         >
-        <p v-if="!store.active.some((a) => a.currency === currency)">
+        <p v-if="!accounts.some((a) => a.currency === currency)">
           No hay cuentas activas en esta moneda.
         </p>
       </article>

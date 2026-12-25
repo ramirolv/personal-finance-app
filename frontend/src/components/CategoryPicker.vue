@@ -8,7 +8,7 @@ import type { Category } from '../types';
 const props = defineProps<{ kind: Category['type']; initial: string | null }>();
 const store = useFinance();
 const list = computed(() => store.categories.filter((c) => c.type === props.kind));
-const chosen = ref(list.value.find((c) => c.name === props.initial)?.id);
+const chosen = ref(props.initial ?? undefined);
 const selected = computed(() => list.value.find((c) => c.id === chosen.value));
 const modal = ref<HTMLDialogElement>(),
   draft = ref<Category>(),
@@ -48,7 +48,7 @@ async function save(archive = false) {
 </script>
 <template>
   <div>
-    <input type="hidden" name="category" :value="selected?.name ?? ''" />
+    <input type="hidden" v-if="selected" name="categoryId" :value="selected.id" />
     <div class="flex items-center justify-between">
       <b>Categoría</b
       ><button

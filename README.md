@@ -96,7 +96,12 @@ npm run dev
 ## Reglas
 
 - Montos en centavos enteros; máximo 2 decimales.
-- El saldo se calcula: saldo inicial + ingresos − gastos ± transferencias.
+- El saldo suma el importe inicial, movimientos y ajustes hasta la fecha de corte.
+  El resumen muestra solo saldos de cuentas activas al último día del mes o a hoy, lo que ocurra antes.
+  APP_TIMEZONE define el día contable (por defecto America/Guatemala).
+  Los movimientos de cuentas archivadas siguen en los informes de actividad.
+- En Cuentas → Editar, cambiar el saldo actual registra la diferencia con fecha y motivo.
+  Puedes consultar el historial en Ajustes. No se considera ingreso ni gasto.
 - Entre monedas distintas, la transferencia pide el monto recibido. No hay conversión automática.
 - El dashboard muestra cada moneda por separado. Las transferencias no cuentan como ingreso ni gasto.
 - La moneda de una cuenta no cambia. Una cuenta con movimientos se archiva, no se borra.
@@ -104,7 +109,7 @@ npm run dev
 
 ## CSV
 
-Columnas: `id,fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion`
+Columnas: `fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion`
 
 ```csv
 fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
@@ -114,9 +119,13 @@ fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
 ```
 
 - Delimitador `,` o `;`, UTF-8, decimal con punto, sin separador de miles.
-- Las cuentas deben existir. La importación es todo o nada.
-- Una fila cuyo `id` ya existe se **omite** (no se actualiza). Las filas sin `id` siempre
-  se insertan: importar dos veces el mismo archivo sin ids las duplica.
+- Descarga la plantilla en Archivos. Las columnas de referencia contienen las cuentas y
+  categorías activas de tu perfil. Completa las primeras ocho columnas. Las referencias no se importan.
+- Usa cuentas activas. Si hay errores se rechaza el archivo completo.
+- No se usan UUID del archivo. Las coincidencias de fecha, tipo, cuenta de origen, monto y
+  categoría se omiten tanto dentro del CSV como contra el historial. La descripción y el destino
+  no distinguen movimientos. Revisa las filas omitidas y registra a mano operaciones distintas
+  con la misma combinación. Las transferencias se comparan sin categoría.
 - Al exportar, los textos que empiezan con `= + - @` llevan un `'` para que Excel no los ejecute.
 - El CSV contiene movimientos, no cuentas ni saldos iniciales: no sustituye al respaldo.
 
@@ -158,6 +167,8 @@ Los intentos de acceso se limitan en PostgreSQL para compartir el límite entre 
 | GET, POST | `/api/transactions` | filtros: `accountId,type,from,to,q,page,limit` |
 | PUT, DELETE | `/api/transactions/:id` | |
 | GET | `/api/dashboard?month=2026-12` | |
+| GET | `/api/csv/template` | plantilla con referencias |
+| GET | `/api/accounts/:id/adjustments` | historial de ajustes |
 | GET | `/api/csv/export` | |
 | POST | `/api/csv/import?dryRun=true` | multipart, campo `file` |
 | GET | `/health` | sin autenticación |

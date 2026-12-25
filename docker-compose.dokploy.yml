@@ -9,6 +9,7 @@ services:
       DB_NAME: ${DB_NAME:-finanzas}
       DB_USER: ${DB_USER:-finanzas}
       DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Guatemala}
       DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-GTQ}
     depends_on:
       finanzas-db:

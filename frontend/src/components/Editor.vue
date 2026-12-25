@@ -9,6 +9,8 @@ import { api } from '../services/api';
 const store = useFinance();
 const { editor } = defineProps<{ editor: NonNullable<typeof store.editor> }>();
 const account = editor.kind === 'account' ? editor.item : undefined;
+const balance = ref(account?.balance ?? '0');
+const adjusting = computed(() => account && Number(balance.value) !== Number(account.balance));
 const tx = editor.kind === 'tx' ? editor.item : undefined;
 const dialog = ref<HTMLDialogElement>(),
   busy = ref(false),
@@ -33,6 +35,7 @@ async function save(event: Event) {
   busy.value = true;
   error.value = '';
   const data = Object.fromEntries(new FormData(event.target as HTMLFormElement));
+  if (account && !adjusting.value) delete data.balance;
   try {
     if (editor.kind === 'account')
       await api(
@@ -81,22 +84,32 @@ async function save(event: Event) {
           </select></label
         >
         <label
-          >Moneda<input
+          >Moneda<select
             name="currency"
-            :value="account?.currency ?? 'GTQ'"
+            :value="account?.currency ?? store.settings?.currency"
             :disabled="!!account"
-            pattern="[A-Z]{3}"
-            maxlength="3"
             required
-        /></label>
+          >
+            <option v-for="code in store.settings?.currencies" :key="code" :value="code">
+              {{ code }}
+            </option>
+          </select></label
+        >
         <label
-          >Saldo inicial<input
+          >{{ account ? 'Saldo actual' : 'Saldo inicial'
+          }}<input
             type="number"
             step="0.01"
-            name="initialBalance"
-            :value="account?.initialBalance ?? '0'"
+            :name="account ? 'balance' : 'initialBalance'"
+            v-model="balance"
+            :disabled="account?.archived"
             required
         /></label>
+        <template v-if="account && adjusting">
+          <input type="hidden" name="expectedBalance" :value="account.balance" />
+          <label>Motivo del ajuste<input name="reason" maxlength="250" required /></label>
+          <small>Se registrará el cambio en Ajustes. No afectará a tus ingresos ni gastos.</small>
+        </template>
       </template>
       <template v-else>
         <label class="text-center"
@@ -150,7 +163,7 @@ async function save(event: Event) {
           v-if="type !== 'transfer'"
           :key="type"
           :kind="type"
-          :initial="type === tx?.type ? tx.category : null"
+          :initial="type === tx?.type ? tx.categoryId : null"
         />
         <label
           >Descripción<input name="description" :value="tx?.description ?? ''" maxlength="250"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DeleteButton from '../components/DeleteButton.vue';
 import { onUnmounted, ref, reactive, watch, computed } from 'vue';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Plus } from '@lucide/vue';
 import { icons as categoryIcons } from '../components/categoryIcons';
@@ -13,27 +14,27 @@ const items = ref<Tx[]>([]),
   error = ref('');
 const accounts = computed(() => new Map(store.accounts.map((a) => [a.id, a])));
 const icons = { income: ArrowDownLeft, expense: ArrowUpRight, transfer: ArrowLeftRight };
-const categories = computed(() => new Map(store.categories.map((c) => [c.type + ':' + c.name, c])));
-const category = (t: Tx) => categories.value.get(t.type + ':' + t.category);
+const categories = computed(() => new Map(store.categories.map((c) => [c.id, c])));
+const category = (t: Tx) => categories.value.get(t.categoryId ?? '');
 let generation = 0,
-  page = 1;
+  cursor: string | null = null;
 async function load() {
   if (loading.value) return;
   const current = generation;
   error.value = '';
   loading.value = true;
   const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
-  query.set('page', String(page));
+  if (cursor) query.set('cursor', cursor);
   query.set('limit', '25');
   try {
-    const result = await api<{ items: Tx[]; total: number; limit: number }>(
+    const result = await api<{ items: Tx[]; nextCursor: string | null }>(
       '/api/transactions?' + query,
     );
     if (current !== generation) return;
     const ids = new Set(items.value.map((t) => t.id));
     items.value.push(...result.items.filter((t) => !ids.has(t.id)));
-    more.value = page * result.limit < result.total;
-    page++;
+    cursor = result.nextCursor;
+    more.value = !!cursor;
   } catch {
     if (current === generation) error.value = 'No se pudieron cargar los movimientos.';
   } finally {
@@ -44,11 +45,16 @@ watch(
   [filters, () => store.revision],
   (_, __, cleanup) => {
     generation++;
-    page = 1;
+    cursor = null;
     items.value = [];
     more.value = false;
     loading.value = true;
     error.value = '';
+    if (filters.from && filters.to && filters.from > filters.to) {
+      error.value = 'La fecha inicial no puede superar la final.';
+      loading.value = false;
+      return;
+    }
     const timer = setTimeout(() => {
       loading.value = false;
       void load();
@@ -104,7 +110,6 @@ function period(label: string) {
   filters.to = label === 'Todo' ? '' : today();
 }
 async function remove(t: Tx) {
-  if (!confirm('¿Borrar este movimiento?')) return;
   await api('/api/transactions/' + t.id, 'DELETE');
   await store.changed('Movimiento eliminado');
 }
@@ -188,13 +193,15 @@ async function remove(t: Tx) {
             >
           </summary>
           <div class="actions justify-end">
-            <span>{{ types[t.type] }}</span
-            ><button @click="store.movement(t)">Editar</button
-            ><button @click="remove(t)">Borrar</button>
+            <span>{{ types[t.type] }}</span><button @click="store.movement(t)">Editar</button
+            ><DeleteButton subject="este movimiento" @accept="remove(t)" />
           </div>
         </details>
       </div>
-      <p v-if="error" role="alert">{{ error }} <button @click="load">Reintentar</button></p>
+      <p v-if="error" role="alert">
+        {{ error }}
+        <button v-if="!filters.to || filters.from <= filters.to" @click="load">Reintentar</button>
+      </p>
       <p v-else-if="loading" role="status">Cargando movimientos…</p>
       <button v-else-if="more" ref="sentinel" class="w-full" @click="load">Cargar más</button>
       <p v-else-if="!items.length">Sin movimientos</p>

@@ -1,3 +1,4 @@
+import { Ledger1798502400000 } from './ledger.js';
 import { FirstRun1798416000000, Users1798329600000 } from './users.js';
 import { DataSource, type DataSourceOptions } from 'typeorm';
 import type { Config } from '../config.js';
@@ -8,7 +9,14 @@ export const dbOptions = (config: Config): DataSourceOptions => ({
   type: 'postgres',
   ...config.db,
   entities: [Account, Transaction],
-  migrations: [Init1766600000000, Sessions1798156800000, Categories1798243200000, Users1798329600000, FirstRun1798416000000],
+  migrations: [
+    Init1766600000000,
+    Sessions1798156800000,
+    Categories1798243200000,
+    Users1798329600000,
+    FirstRun1798416000000,
+    Ledger1798502400000,
+  ],
 });
 
 /** Con varias réplicas, un advisory lock garantiza que solo una migre a la vez. */

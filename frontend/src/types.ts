@@ -31,6 +31,7 @@ export interface Tx {
   accountId: string;
   destinationAccountId: string | null;
   destinationAmount: string | null;
+  categoryId: string | null;
   category: string | null;
   description: string | null;
 }
@@ -45,5 +46,14 @@ export interface Summary {
 }
 export const money = (value: string, currency = 'GTQ') =>
   new Intl.NumberFormat('es-GT', { style: 'currency', currency }).format(Number(value));
+let zone: string | undefined;
+export function setZone(value: string) {
+  zone = value;
+}
 export const today = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  new Intl.DateTimeFormat('sv-SE', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());

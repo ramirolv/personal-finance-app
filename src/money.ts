@@ -18,7 +18,18 @@ export function fromCents(cents: number | string): string {
 }
 
 export function isDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '1900') return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '1900')
+    return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
+
+export const currencies = Intl.supportedValuesOf('currency');
+export const businessZone = process.env.APP_TIMEZONE || 'America/Guatemala';
+export const businessDate = () =>
+  new Intl.DateTimeFormat('sv-SE', {
+    timeZone: businessZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
