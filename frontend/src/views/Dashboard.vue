@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PickField from '../components/PickField.vue';
 import { computed, ref, watch } from 'vue';
 import { ArrowDownLeft, ArrowUpRight, Wallet } from '@lucide/vue';
 import { useFinance } from '../stores/finance';
@@ -52,15 +53,14 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
   <section>
     <div class="heading">
       <h1>Resumen</h1>
-      <input
-        class="ml-auto"
-        aria-label="Mes"
-        type="month"
-        :max="today().slice(0, 7)"
-        v-model="month"
-      /><select aria-label="Moneda" v-if="summaries.length" v-model="currency">
-        <option v-for="c in summaries" :key="c.currency">{{ c.currency }}</option>
-      </select>
+      <PickField compact label="Mes" mode="month" :max="today().slice(0, 7)" v-model="month" />
+      <PickField
+        compact
+        label="Moneda"
+        v-if="summaries.length"
+        v-model="currency"
+        :options="Object.fromEntries(summaries.map((c) => [c.currency, c.currency]))"
+      />
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="loading" role="status">Actualizando…</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PickField from '../components/PickField.vue';
 import DeleteButton from '../components/DeleteButton.vue';
 import { onUnmounted, ref, reactive, watch, computed } from 'vue';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Plus } from '@lucide/vue';
@@ -124,21 +125,18 @@ async function remove(t: Tx) {
       <details>
         <summary>Filtrar movimientos</summary>
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 my-4">
-          <label
-            >Cuenta<select v-model="filters.accountId">
-              <option value="">Todas</option>
-              <option v-for="a in store.accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-            </select></label
-          >
-          <label
-            >Tipo<select v-model="filters.type">
-              <option value="">Todos</option>
-              <option v-for="(label, key) in types" :key="key" :value="key">{{ label }}</option>
-            </select></label
-          >
-          <label>Desde<input type="date" v-model="filters.from" /></label
-          ><label>Hasta<input type="date" v-model="filters.to" /></label
-          ><label>Buscar<input type="search" maxlength="100" v-model="filters.q" /></label>
+          <PickField
+            label="Cuenta"
+            v-model="filters.accountId"
+            :options="{
+              '': 'Todas',
+              ...Object.fromEntries(store.accounts.map((a) => [a.id, a.name])),
+            }"
+          />
+          <PickField label="Tipo" v-model="filters.type" :options="{ '': 'Todos', ...types }" />
+          <PickField label="Desde" mode="date" clearable v-model="filters.from" />
+          <PickField label="Hasta" mode="date" clearable v-model="filters.to" />
+          <label>Buscar<input type="search" maxlength="100" v-model="filters.q" /></label>
         </div>
       </details>
       <div class="flex justify-between gap-1 mb-3">

@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { ref, watch, defineAsyncComponent, onErrorCaptured } from 'vue';
-import { UserRound, House, ArrowLeftRight, Plus, Wallet, Files, LogOut } from '@lucide/vue';
+import {
+  LoaderCircle,
+  UserRound,
+  House,
+  ArrowLeftRight,
+  Plus,
+  Wallet,
+  Files,
+  LogOut,
+} from '@lucide/vue';
 import { useFinance } from './stores/finance';
 import { api, ApiError } from './services/api';
 import { Button } from './components/ui';
@@ -16,8 +25,9 @@ const links = [
   ['/archivos', 'Archivos', Files],
 ] as const;
 const setup = ref<{ pending: boolean; requiresCode: boolean }>();
-const ready = ref(false),
-  pending = ref(true),
+const phase = ref<'checking' | 'access' | 'ready' | 'unavailable'>('checking');
+let revision = 0;
+const pending = ref(true),
   error = ref(''),
   offline = ref(!navigator.onLine);
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('finanzas-session') : null;
@@ -29,7 +39,10 @@ async function logoutSafe() {
   }
 }
 function lock() {
-  ready.value = false;
+  revision++;
+  pending.value = false;
+  phase.value = 'access';
+  setup.value = { pending: false, requiresCode: false };
   profile.value = false;
   me.value = undefined;
   store.$reset();
@@ -47,16 +60,14 @@ window.addEventListener('pageshow', (e) => {
 window.addEventListener('offline', () => (offline.value = true));
 window.addEventListener('online', () => {
   offline.value = false;
-  if (!ready.value) void start();
+  if (phase.value === 'unavailable') void start();
 });
 async function start(event?: Event) {
+  const attempt = ++revision;
   pending.value = true;
   error.value = '';
+  if (!event) phase.value = 'checking';
   try {
-    if (!event) {
-      setup.value = await api('/auth/setup');
-      if (setup.value?.pending) return;
-    }
     if (event) {
       const form = event.target as HTMLFormElement;
       const data = new FormData(form);
@@ -70,18 +81,36 @@ async function start(event?: Event) {
         setup.value.pending = false;
       }
       await api('/auth/login', 'POST', credentials);
+      if (attempt !== revision) return;
       channel?.postMessage('login');
       form.reset();
+      phase.value = 'checking';
     }
-    me.value = await api('/auth/me');
+    let identity;
+    try {
+      identity = await api<{ username: string; role: string }>('/auth/me');
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) throw e;
+      const status = await api<{ pending: boolean; requiresCode: boolean }>('/auth/setup');
+      if (attempt !== revision) return;
+      setup.value = status;
+      phase.value = 'access';
+      if (event)
+        error.value = 'No se pudo mantener la sesión. Comprueba las cookies y la conexión HTTPS.';
+      return;
+    }
+    if (attempt !== revision) return;
     await store.load();
-    ready.value = true;
+    if (attempt !== revision) return;
+    me.value = identity;
+    phase.value = 'ready';
   } catch (e) {
+    if (attempt !== revision) return;
     if (e instanceof ApiError && e.status === 409 && setup.value) setup.value.pending = false;
-    if (event || !(e instanceof ApiError && e.status === 401))
-      error.value = e instanceof ApiError ? e.message : 'No se pudo conectar. Inténtalo de nuevo.';
+    if (phase.value === 'checking') phase.value = 'unavailable';
+    error.value = e instanceof ApiError ? e.message : 'No se pudo conectar. Inténtalo de nuevo.';
   } finally {
-    pending.value = false;
+    if (attempt === revision) pending.value = false;
   }
 }
 async function logout() {
@@ -108,8 +137,19 @@ void start();
   <p v-if="offline" role="status" class="bg-amber-100 text-amber-950 text-center p-2">
     Sin conexión. Los datos requieren internet.
   </p>
-  <div v-if="!ready" class="access">
+  <div v-if="phase === 'checking' || phase === 'unavailable'" class="launch">
+    <strong class="brand">Finanzas</strong>
+    <div v-if="phase === 'checking'" class="flex items-center gap-2" role="status">
+      <LoaderCircle class="motion-safe:animate-spin" /> Abriendo Finanzas…
+    </div>
+    <template v-else>
+      <p role="status">No pudimos abrir tus datos. Comprueba la conexión.</p>
+      <Button @click="start()">Reintentar</Button>
+    </template>
+  </div>
+  <div v-else-if="phase === 'access'" class="access">
     <form
+      v-validate
       class="panel grid gap-5 w-full max-w-sm"
       @submit.prevent="start(setup ? $event : undefined)"
       method="post"

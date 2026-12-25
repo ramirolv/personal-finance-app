@@ -1,3 +1,4 @@
+import { validate } from './validation';
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import { createRouter, createWebHashHistory } from 'vue-router';
@@ -14,4 +15,4 @@ const router = createRouter({
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 });
-createApp(App).use(createPinia()).use(router).mount('#app');
+createApp(App).directive('validate', validate).use(createPinia()).use(router).mount('#app');

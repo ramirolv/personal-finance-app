@@ -343,7 +343,7 @@ dialog h2 {
   font-size: 21px;
   margin: 0;
 }
-dialog button[aria-label] {
+dialog button[aria-label]:not(.pick-trigger) {
   width: 44px;
 }
 .amount {
@@ -506,4 +506,58 @@ dialog button[aria-label] {
 }
 .badge svg {
   filter: drop-shadow(0 1px 2px #0006);
+}
+
+.launch {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  background: var(--page);
+  color: var(--ink);
+  min-height: 100svh;
+  text-align: center;
+  padding: 24px;
+}
+.launch .brand {
+  font-size: 26px;
+}
+.launch .brand:before {
+  width: 50px;
+  height: 50px;
+}
+.launch [role='status'] {
+  color: var(--hint);
+}
+.file-field {
+  position: relative;
+  cursor: pointer;
+  border: 1px dashed var(--hint);
+  padding: 20px;
+  border-radius: 14px;
+  color: var(--ink);
+}
+.file-field:focus-within {
+  outline: 2px solid var(--accent);
+}
+.file-field input {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  border: none;
+  padding: 0;
+}
+input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+input:not([type='hidden']) {
+  appearance: none;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button,
+input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }

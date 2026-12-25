@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import PickField from '../components/PickField.vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import CategoryPicker from './CategoryPicker.vue';
 import { X } from '@lucide/vue';
 import { Button } from './ui';
@@ -21,6 +22,15 @@ const options = store.accounts.filter(
 const type = ref(tx?.type ?? 'expense'),
   from = ref(tx?.accountId ?? options[0]?.id),
   to = ref(tx?.destinationAccountId ?? '');
+const accountType = ref(account?.type ?? 'bank');
+const currency = ref(account?.currency ?? store.settings!.currency);
+const date = ref(tx?.date ?? today());
+const accountLabels = computed(() =>
+  Object.fromEntries(options.map((a) => [a.id, a.name + ' · ' + a.currency])),
+);
+watch(from, (id) => {
+  if (id === to.value) to.value = '';
+});
 const transfer = computed(() => type.value === 'transfer');
 const fx = computed(
   () =>
@@ -32,6 +42,10 @@ const fx = computed(
 onMounted(() => dialog.value?.showModal());
 async function save(event: Event) {
   if (busy.value) return;
+  if (editor.kind === 'tx' && transfer.value && !to.value) {
+    error.value = 'Selecciona una cuenta de destino distinta de la cuenta de origen.';
+    return;
+  }
   busy.value = true;
   error.value = '';
   const data = Object.fromEntries(new FormData(event.target as HTMLFormElement));
@@ -73,28 +87,19 @@ async function save(event: Event) {
       <button aria-label="Cerrar" :disabled="busy" @click="store.editor = null"><X /></button>
     </div>
     <p v-if="store.notice" role="status">{{ store.notice }}</p>
-    <form class="grid gap-4 mt-4" @submit.prevent="save">
+    <form v-validate class="grid gap-4 mt-4" @submit.prevent="save">
       <template v-if="editor.kind === 'account'">
         <label
           >Nombre<input name="name" :value="account?.name" maxlength="80" required autofocus
         /></label>
-        <label
-          >Tipo<select name="type" :value="account?.type ?? 'bank'">
-            <option v-for="(label, key) in kinds" :value="key" :key="key">{{ label }}</option>
-          </select></label
-        >
-        <label
-          >Moneda<select
-            name="currency"
-            :value="account?.currency ?? store.settings?.currency"
-            :disabled="!!account"
-            required
-          >
-            <option v-for="code in store.settings?.currencies" :key="code" :value="code">
-              {{ code }}
-            </option>
-          </select></label
-        >
+        <PickField label="Tipo" name="type" v-model="accountType" :options="kinds" />
+        <PickField
+          label="Moneda"
+          name="currency"
+          v-model="currency"
+          :disabled="!!account"
+          :options="Object.fromEntries(store.settings!.currencies.map((c) => [c, c]))"
+        />
         <label
           >{{ account ? 'Saldo actual' : 'Saldo inicial'
           }}<input
@@ -126,30 +131,17 @@ async function save(event: Event) {
             autofocus
         /></label>
         <div class="grid grid-cols-2 gap-3">
-          <label
-            >Tipo<select name="type" v-model="type">
-              <option v-for="(label, key) in types" :value="key" :key="key">{{ label }}</option>
-            </select></label
-          >
-          <label
-            >Fecha<input type="date" name="date" :value="tx?.date ?? today()" required
-          /></label>
+          <PickField label="Tipo" name="type" v-model="type" :options="types" />
+          <PickField label="Fecha" name="date" mode="date" v-model="date" />
         </div>
-        <label
-          >Cuenta<select name="accountId" v-model="from" required>
-            <option v-for="a in options" :key="a.id" :value="a.id">
-              {{ a.name }} · {{ a.currency }}
-            </option>
-          </select></label
-        >
-        <label v-if="transfer"
-          >Cuenta destino<select name="destinationAccountId" v-model="to" required>
-            <option disabled value="">Selecciona una cuenta</option>
-            <option v-for="a in options" :key="a.id" :disabled="a.id === from" :value="a.id">
-              {{ a.name }} · {{ a.currency }}
-            </option>
-          </select></label
-        >
+        <PickField label="Cuenta" name="accountId" v-model="from" :options="accountLabels" />
+        <PickField
+          v-if="transfer"
+          label="Cuenta destino"
+          name="destinationAccountId"
+          v-model="to"
+          :options="Object.fromEntries(Object.entries(accountLabels).filter(([id]) => id !== from))"
+        />
         <label v-if="fx"
           >Monto recibido<input
             name="destinationAmount"

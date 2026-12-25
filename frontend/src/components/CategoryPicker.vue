@@ -5,6 +5,18 @@ import { icons, labels } from './categoryIcons';
 import { useFinance } from '../stores/finance';
 import { api } from '../services/api';
 import type { Category } from '../types';
+const palette = [
+  '#08795d',
+  '#16737e',
+  '#2972bc',
+  '#5841b1',
+  '#8356b3',
+  '#b14079',
+  '#ce404a',
+  '#c05919',
+  '#956a0c',
+  '#526b81',
+];
 const props = defineProps<{ kind: Category['type']; initial: string | null }>();
 const store = useFinance();
 const list = computed(() => store.categories.filter((c) => c.type === props.kind));
@@ -92,7 +104,7 @@ async function save(archive = false) {
             <X />
           </button>
         </div>
-        <form v-if="draft" class="grid gap-4 mt-4" @submit.prevent="save()">
+        <form v-validate v-if="draft" class="grid gap-4 mt-4" @submit.prevent="save()">
           <label>Nombre<input v-model.trim="draft.name" maxlength="60" required /></label>
           <div class="grid grid-cols-4 gap-2">
             <button
@@ -109,7 +121,32 @@ async function save(archive = false) {
               /></span>
             </button>
           </div>
-          <label>Color<input type="color" v-model="draft.color" /></label>
+          <fieldset>
+            <legend>Color</legend>
+            <div class="grid grid-cols-5 gap-2 my-2">
+              <button
+                v-for="color in palette"
+                type="button"
+                :key="color"
+                :aria-label="'Color ' + color"
+                :aria-pressed="draft.color === color"
+                class="choice"
+                @click="draft.color = color"
+              >
+                <span class="badge" :style="{ background: color }">{{
+                  draft.color === color ? '✓' : ''
+                }}</span>
+              </button>
+            </div>
+            <label
+              >Color personalizado<input
+                v-model="draft.color"
+                maxlength="7"
+                required
+                pattern="#[0-9A-Fa-f]{6}"
+                placeholder="#08795d"
+            /></label>
+          </fieldset>
           <small v-if="draft.id">El cambio de nombre se aplicará también al historial.</small>
           <p v-if="error" role="alert">{{ error }}</p>
           <button type="submit" class="add" :disabled="busy">Guardar categoría</button>

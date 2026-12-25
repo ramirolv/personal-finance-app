@@ -63,7 +63,7 @@ function toggle(user: User) {
     <p v-if="error" role="alert">{{ error }}</p>
     <details class="mt-4">
       <summary>Cambiar contraseña</summary>
-      <form class="grid gap-3" method="post" @submit.prevent="submit($event, false)">
+      <form v-validate class="grid gap-3" method="post" @submit.prevent="submit($event, false)">
         <label
           >Contraseña actual<input
             type="password"
@@ -95,7 +95,7 @@ function toggle(user: User) {
       </div>
       <details>
         <summary>Crear usuario</summary>
-        <form class="grid gap-3" method="post" @submit.prevent="submit($event, true)">
+        <form v-validate class="grid gap-3" method="post" @submit.prevent="submit($event, true)">
           <label
             >Usuario<input
               name="username"

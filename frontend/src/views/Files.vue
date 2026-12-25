@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Download } from '@lucide/vue';
+import { Download, FileUp } from '@lucide/vue';
 import { api, ApiError } from '../services/api';
 import { useFinance } from '../stores/finance';
+const filename = ref('');
 const store = useFinance(),
   preview = ref(false),
   skipped = ref<number[]>([]),
@@ -66,13 +67,17 @@ async function upload(event: SubmitEvent) {
         Se omiten coincidencias por fecha, tipo, cuenta de origen, monto y categoría. El destino y
         la descripción no distinguen duplicados.
       </p>
-      <form @submit.prevent="upload" class="grid gap-3 mt-4">
-        <label
-          >Archivo<input
+      <form v-validate @submit.prevent="upload" class="grid gap-3 mt-4">
+        <label class="file-field"
+          ><span class="flex items-center gap-3"
+            ><FileUp />{{ filename || 'Elegir archivo CSV' }}</span
+          ><input
+            class="sr-only"
             name="file"
             type="file"
             :disabled="busy"
             @change="
+              filename = ($event.target as HTMLInputElement).files?.[0]?.name ?? '';
               preview = false;
               message = '';
               errors = [];
