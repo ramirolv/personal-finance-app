@@ -4,7 +4,7 @@ function message(field: HTMLInputElement) {
   const state = field.validity;
   if (state.badInput) return 'Introduce un número válido.';
   if (state.valueMissing)
-    return field.type === 'file' ? 'Selecciona un archivo CSV.' : 'Completa este campo.';
+    return field.type === 'file' ? 'Selecciona un archivo.' : 'Completa este campo.';
   if (state.tooShort) return 'Usa al menos ' + field.minLength + ' caracteres.';
   if (state.patternMismatch)
     return 'Usa de 3 a 64 letras, números o los símbolos . _ @ -';

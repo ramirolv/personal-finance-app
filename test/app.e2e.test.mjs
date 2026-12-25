@@ -49,7 +49,7 @@ before(async () => {
     host: env.DB_HOST, port: Number(env.DB_PORT), database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD,
   });
   await db.connect();
-  await db.query('DROP TABLE IF EXISTS balance_adjustments, sync_receipts, transactions, accounts, migrations, categories, web_sessions, login_limits, app_users, finance_owners, setup_codes; DROP FUNCTION IF EXISTS register_category(), ensure_owner()');
+  await db.query('DROP TABLE IF EXISTS balance_adjustments, sync_receipts, transactions, imports, accounts, migrations, categories, web_sessions, login_limits, app_users, finance_owners, setup_codes; DROP FUNCTION IF EXISTS register_category(), ensure_owner()');
   await db.end();
   server = spawn('node', ['dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
   for (let i = 0; i < 100; i++) {
@@ -172,6 +172,204 @@ test('CSV: todo o nada, dryRun, punto y coma y fórmulas', async () => {
   assert.equal((await upload(header + good)).body.imported, 1);
   assert.equal((await balances()).Efectivo, '184.50');
   assert.match((await call('/api/csv/export')).body, /,'=SUM\(A1\)/);
+});
+
+test('CSV: formatos de Excel, repetidos, categorías y cuentas archivadas', async () => {
+  const head = 'fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion\n';
+  const check = async (csv) => (await upload(csv, '?dryRun=true')).body;
+  const amount = async (value) => {
+    const { items, errors } = await check(head + `2026-03-01,gasto,Banco,,"${value}",,,x\n`);
+    return items[0]?.amount ?? errors[0].errors[0];
+  };
+  for (const [value, expected] of [
+    ['1,234.50', '-1234.50'], ['Q45.50', '-45.50'], ['Q 1,234', '-1234.00'], ['45,50', '-45.50'],
+    ['1.234,50', '-1234.50'], ['1,234,567.89', '-1234567.89'], ['(45.50)', '-45.50'], ['$-7', '-7.00'], ['GTQ 8', '-8.00'],
+  ]) assert.equal(await amount(value), expected, value);
+  for (const value of ['1.234', '1,23,4', '12,34.567', '--5', '1e5', 'abc', '0'])
+    assert.match(await amount(value), /no es válido/, value);
+
+  const dates = await check(head + '3/4/2026,Gasto,BANCO,,1,,,a\n25-12-26,gasto,Banco,,1,,,b\n');
+  assert.deepEqual(dates.items.map((i) => i.date), ['2026-04-03', '2026-12-25']);
+  assert.equal(dates.dayFirst, true);
+  // Una fecha mes/día nunca se adivina, y las líneas vacías cuentan en el número de fila.
+  const wrong = await check(head + '01/02/2026,gasto,Banco,,1,,,a\n\n12/25/2026,gasto,Banco,,1,,,b\n');
+  assert.deepEqual([wrong.errorCount, wrong.errors[0].row], [1, 4]);
+  assert.match(wrong.errors[0].errors[0], /12\/25\/2026/);
+  assert.match((await upload(head + '2026-01-01,gasto,Banco,,1,,,a\n2026-01-01,gasto,Banco,,1,,,a,b\n')).body.message, /fila 3 /);
+
+  const latin = Buffer.from('Fecha;Tipo;Cuenta;Monto;Categoría\n01/03/2026;gasto;Dólares;3,25;Educación\n', 'latin1');
+  const excel = await check(latin);
+  assert.deepEqual([excel.items[0].account, excel.items[0].amount, excel.items[0].category], ['Dólares', '-3.25', 'Educación']);
+
+  // Descripción y destino distinguen movimientos; los iguales se omiten salvo que se pidan.
+  const csv = head +
+    '2026-03-02,gasto,Banco,,5,,transporte,Ida\n2026-03-02,gasto,Banco,,5,,Transporte,Vuelta\n' +
+    '2026-03-02,gasto,Banco,,5,,Transporte,vuelta\n' +
+    '2026-03-02,transferencia,Banco,Efectivo,5,,,\n2026-03-02,transferencia,Banco,Dólares,5,1,,\n' +
+    '2026-03-02,gasto,Banco,,6,,Comda,\n';
+  const first = await check(csv);
+  assert.deepEqual(first.items.map((i) => i.repeated), [null, null, 'file', null, null, null]);
+  assert.deepEqual(first.newCategories, [{ type: 'expense', name: 'Comda' }]);
+  assert.equal(first.items[0].category, 'Transporte');
+  const post = async (data, include) => {
+    const form = new FormData();
+    form.append('file', new Blob([data]), 'm.csv');
+    if (include) form.append('include', include);
+    return call('/api/csv/import', { method: 'POST', body: form });
+  };
+  assert.equal((await post(csv, '4')).body.imported, 6);
+  assert.deepEqual((await check(csv)).items.map((i) => i.repeated), Array(6).fill('history'));
+  assert.equal((await post(csv, 'x')).status, 400);
+  assert.equal((await call('/api/categories')).body.filter((c) => /^transporte$/i.test(c.name)).length, 1);
+
+  // La exportación propia se puede volver a leer aunque tenga una cuenta archivada.
+  await call(`/api/accounts/${cash.id}`, { method: 'PATCH', body: { archived: true } });
+  const again = await check((await call('/api/csv/export')).body);
+  assert.deepEqual([again.errorCount, again.imported], [0, 0]);
+  await call(`/api/accounts/${cash.id}`, { method: 'PATCH', body: { archived: false } });
+  for (const t of (await call('/api/transactions?from=2026-03-02&to=2026-03-02')).body.items)
+    await call('/api/transactions/' + t.id, { method: 'DELETE' });
+});
+
+test('Excel: plantilla con listas propias e importación de .xlsx', async () => {
+  const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+  await call('/api/accounts', { method: 'POST', body: { name: 'Ñandú & <Hijos> "1"', type: 'cash', initialBalance: '0' } });
+  const response = await fetch(base + '/api/csv/template', { headers: { cookie: auth, 'x-requested-with': 'test' } });
+  assert.match(response.headers.get('content-type'), /spreadsheetml\.sheet/);
+  assert.match(response.headers.get('content-disposition'), /\.xlsx/);
+  const template = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const part = (name) => strFromU8(template[name]);
+  assert.match(part('xl/worksheets/sheet3.xml'), /Ñandú &amp; &lt;Hijos&gt; &quot;1&quot;/);
+  assert.equal(part('xl/worksheets/sheet1.xml').match(/<dataValidation /g).length, 8);
+  for (const [, prompt] of part('xl/worksheets/sheet1.xml').matchAll(/(?:prompt|error)="([^"]*)"/g))
+    assert.ok(prompt.length <= 255, prompt);
+  // Los ejemplos no se importan: la plantilla sin llenar no tiene movimientos.
+  const book = (files) => Buffer.from(zipSync(files));
+  assert.equal((await upload(book(template), '?dryRun=true')).status, 400);
+
+  // Como lo guarda Excel: textos compartidos, fechas y montos numéricos, filas vacías.
+  const shared = ['gasto', 'Efectivo', 'Comida', 'transferencia', 'Banco', '25/12/2026', 'Q1,234.50'];
+  const filled = (rows, extra = {}) => book({
+    ...template,
+    'xl/worksheets/sheet1.xml': strToU8(part('xl/worksheets/sheet1.xml').replace('</sheetData>', rows + '</sheetData>')),
+    'xl/_rels/workbook.xml.rels': strToU8(part('xl/_rels/workbook.xml.rels')),
+    'xl/sharedStrings.xml': strToU8(`<sst>${shared.map((t) => `<si><r><t>${t.slice(0, 2)}</t></r><r><t>${t.slice(2)}</t></r><rPh><t>no</t></rPh></si>`).join('')}</sst>`),
+    ...extra,
+  });
+  const s = (ref, i) => `<c r="${ref}" t="s"><v>${i}</v></c>`;
+  const n = (ref, v) => `<c r="${ref}"><v>${v}</v></c>`;
+  const rows =
+    `<row r="2">${n('A2', 46381)}${s('B2', 0)}${s('C2', 1)}<c r="D2"/>${n('E2', '0.30000000000000004')}${s('G2', 2)}<c r="H2" t="inlineStr"><is><t>=1+1</t></is></c></row>` +
+    '<row r="3"><c r="A3" s="3"/></row>' +
+    `<row r="5">${s('A5', 5)}${s('B5', 3)}${s('C5', 4)}${s('D5', 1)}<c r="E5"><f>5*2</f><v>10</v></c></row>` +
+    `<row r="6">${n('A6', 46381.75)}${s('B6', 0)}${s('C6', 4)}${s('E6', 6)}</row>`;
+  const ok = (await upload(filled(rows), '?dryRun=true')).body;
+  assert.deepEqual(
+    ok.items.map((i) => [i.row, i.date, i.type, i.account, i.destination, i.amount, i.category, i.description]),
+    [
+      [2, '2026-12-25', 'expense', 'Efectivo', null, '-0.30', 'Comida', '=1+1'],
+      [5, '2026-12-25', 'transfer', 'Banco', 'Efectivo', '-10.00', '', ''],
+      [6, '2026-12-25', 'expense', 'Banco', null, '-1234.50', '', ''],
+    ],
+  );
+  const bad = (await upload(filled(`<row r="7">${n('A7', 46381)}${s('B7', 0)}${s('C7', 2)}${n('E7', 1)}</row>`), '?dryRun=true')).body;
+  assert.deepEqual([bad.errorCount, bad.errors[0].row], [1, 7]);
+  const empty = (await upload(filled(`<row r="3">${s('B3', 0)}</row>`), '?dryRun=true')).body;
+  assert.deepEqual(empty.errors[0].errors.slice().sort(), ['falta el monto', 'falta la cuenta', 'falta la fecha']);
+  // El calendario 1904 de algunos libros de Mac desplaza las fechas.
+  const mac = filled(`<row r="2">${n('A2', 46381 - 1462)}${s('B2', 0)}${s('C2', 1)}${n('E2', 1)}</row>`, {
+    'xl/workbook.xml': strToU8(part('xl/workbook.xml').replace('<bookViews>', '<workbookPr date1904="1"/><bookViews>')),
+  });
+  assert.equal((await upload(mac, '?dryRun=true')).body.items[0].date, '2026-12-25');
+
+  for (const [file, message] of [
+    [Buffer.from('d0cf11e0a1b11ae1', 'hex'), /contraseña/],
+    [Buffer.from('504b030400', 'hex'), /No se pudo leer el Excel/],
+    [book({ 'a.txt': strToU8('x') }), /No se pudo leer el Excel/],
+    [book({ ...template, 'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>') }), /encabezados/],
+  ]) {
+    const r = await upload(file, '?dryRun=true');
+    assert.equal(r.status, 400);
+    assert.match(r.body.message, message);
+  }
+});
+
+test('deshacer una importación: movimientos, categorías, ediciones y propietario', async () => {
+  const head = 'fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion\n';
+  const post = (csv, name) => {
+    const form = new FormData();
+    form.append('file', new Blob([csv]), name);
+    return call('/api/csv/import', { method: 'POST', body: form });
+  };
+  const imports = async () => (await call('/api/csv/imports')).body;
+  const names = async () => (await call('/api/categories')).body.map((c) => c.name);
+  const before = await balances();
+  const count = (await call('/api/transactions')).body.total;
+  const older = (await imports()).length;
+
+  assert.equal((await post(head +
+    '2026-04-01,gasto,Banco,,7,,Undo A,uno\n2026-04-02,gasto,Banco,,8,,Undo B,dos\n' +
+    '2026-04-03,transferencia,Banco,Efectivo,9,,,tres\n2026-04-04,gasto,Banco,,1,,Undo C,cuatro\n', 'año ñ.csv')).body.imported, 4);
+  // Un archivo donde todo es repetido no deja una importación vacía.
+  assert.equal((await post(head + '2026-04-01,gasto,Banco,,7,,Undo A,uno\n', 'x.csv')).body.imported, 0);
+  let [item, ...rest] = await imports();
+  assert.equal(rest.length, older);
+  assert.deepEqual([item.filename, item.total, item.remaining, item.edited, item.adjusted], ['año ñ.csv', 4, 4, 0, false]);
+
+  const list = (await call('/api/transactions?from=2026-04-01&to=2026-04-30')).body.items;
+  const find = (d) => list.find((t) => t.description === d);
+  const { id, ...edit } = find('uno');
+  assert.equal((await call('/api/transactions/' + id, { method: 'PUT', body: { ...edit, amount: '70' } })).status, 200);
+  await call('/api/transactions/' + find('cuatro').id, { method: 'DELETE' });
+  // Undo B también se usa en un movimiento propio, así que debe conservarse.
+  const own = (await tx({ type: 'expense', accountId: bank.id, amount: '1', category: 'Undo B' })).body;
+  [item] = await imports();
+  assert.deepEqual([item.remaining, item.edited], [3, 1]);
+
+  // Otro usuario no la ve ni la puede deshacer.
+  const mine = auth;
+  assert.equal((await call('/auth/users', { method: 'POST', body: { username: 'otra', password: 'otra-clave-de-prueba' } })).status, 201);
+  auth = await login('otra', 'otra-clave-de-prueba');
+  assert.deepEqual(await imports(), []);
+  assert.equal((await call('/api/csv/imports/' + item.id, { method: 'DELETE' })).status, 404);
+  auth = mine;
+
+  const done = await call('/api/csv/imports/' + item.id, { method: 'DELETE' });
+  assert.deepEqual([done.status, done.body], [200, { deleted: 3 }]);
+  assert.equal((await call('/api/csv/imports/' + item.id, { method: 'DELETE' })).status, 404);
+  assert.deepEqual((await names()).filter((n) => n.startsWith('Undo')), ['Undo B']);
+  await call('/api/transactions/' + own.id, { method: 'DELETE' });
+  assert.deepEqual(await balances(), before);
+  assert.equal((await call('/api/transactions')).body.total, count);
+});
+
+test('exportar por cuenta y fechas', async () => {
+  const ids = [];
+  for (const data of [
+    { type: 'expense', accountId: bank.id, amount: '1', date: '2026-05-01', description: 'E1' },
+    { type: 'transfer', accountId: bank.id, destinationAccountId: cash.id, amount: '2', date: '2026-05-31', description: 'E2' },
+    { type: 'expense', accountId: cash.id, amount: '3', date: '2026-06-01', description: 'E3' },
+  ]) ids.push((await tx(data)).body.id);
+  const get = async (query) => {
+    const res = await fetch(base + '/api/csv/export?' + query, { headers: { cookie: auth, 'x-requested-with': 'test' } });
+    const text = await res.text();
+    return { status: res.status, found: text.match(/\bE\d\b/g) ?? [], rows: text.trim().split('\n').length - 1, name: res.headers.get('content-disposition') };
+  };
+  const may = await get('from=2026-05-01&to=2026-05-31');
+  assert.deepEqual([may.found, may.rows, may.name], [['E1', 'E2'], 2, 'attachment; filename="movimientos-2026-05-01-a-2026-05-31.csv"']);
+  // La transferencia aparece también al filtrar por la cuenta que recibe.
+  const received = await get(`accountId=${cash.id}&from=2026-05-01&to=2026-06-30`);
+  assert.deepEqual(received.found, ['E2', 'E3']);
+  assert.match(received.name, /movimientos-efectivo-2026-05-01-a-2026-06-30\.csv/);
+  assert.deepEqual((await get(`accountId=${bank.id}&from=2026-05-02&to=2026-06-30`)).found, ['E2']);
+  assert.match((await get('from=2026-06-01')).name, /movimientos-desde-2026-06-01\.csv/);
+  // El conteo que muestra la pantalla coincide con las filas del archivo.
+  for (const query of ['', `accountId=${cash.id}`, 'to=2026-05-31'])
+    assert.equal((await get(query)).rows, (await call('/api/transactions?limit=1&' + query)).body.total);
+  for (const query of ['from=2026-02-30', 'from=2026-06-02&to=2026-06-01', 'accountId=x'])
+    assert.equal((await get(query)).status, 400, query);
+  assert.equal((await get('accountId=' + crypto.randomUUID())).status, 404);
+  for (const id of ids) await call('/api/transactions/' + id, { method: 'DELETE' });
 });
 
 test('estado de cuenta: saldo por línea, movimientos intermedios y copia local', async () => {

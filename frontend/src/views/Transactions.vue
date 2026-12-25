@@ -13,6 +13,7 @@ import { useTransactions } from '../stores/transactions';
 import { useFinance } from '../stores/finance';
 import { useUi } from '../stores/ui';
 import { today, money, types, type Tx } from '../types';
+import { periods } from '../periods';
 
 const drafts = useDrafts();
 const categoryStore = useCategories();
@@ -43,16 +44,13 @@ const groups = computed(() => {
   }
   return [...result];
 });
-const periods = computed(() => {
-  const [y, m, d] = today().split('-').map(Number);
-  const iso = (year: number, month: number, day: number) =>
-    new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
-  const monday = d - ((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7);
+const ranges = computed(() => {
+  const { week, month, year, all } = periods();
   return [
-    { label: 'Esta semana', from: iso(y, m - 1, monday), to: iso(y, m - 1, monday + 6) },
-    { label: 'Este mes', from: iso(y, m - 1, 1), to: iso(y, m, 0) },
-    { label: 'Este año', from: iso(y, 0, 1), to: iso(y, 11, 31) },
-    { label: 'Todo', from: '', to: '' },
+    { label: 'Esta semana', ...week },
+    { label: 'Este mes', ...month },
+    { label: 'Este año', ...year },
+    { label: 'Todo', ...all },
   ];
 });
 // Con una cuenta archivada no se podría volver a crear: en ese caso se pide confirmación.
@@ -116,7 +114,7 @@ async function restore(t: Tx) {
       </details>
       <div class="flex flex-wrap justify-between gap-1 mb-3">
         <button
-          v-for="p in periods"
+          v-for="p in ranges"
           :key="p.label"
           class="range"
           :aria-pressed="filters.from === p.from && filters.to === p.to"

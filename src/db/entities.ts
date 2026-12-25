@@ -44,5 +44,8 @@ export class Transaction {
   categoryId: string | null;
   @Column({ type: 'varchar', default: '' }) category: string;
   @Column({ type: 'varchar', default: '' }) description: string;
+  @Column({ type: 'uuid', name: 'import_id', nullable: true }) importId: string | null;
+  /** Se cambió a mano después de importarlo. */
+  @Column({ type: 'boolean', name: 'import_edited', default: false }) importEdited: boolean;
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' }) createdAt: Date;
 }

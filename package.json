@@ -23,10 +23,12 @@
     "class-validator": "^0.15.1",
     "csv-parse": "^7.0.3",
     "csv-stringify": "^6.9.0",
+    "fflate": "^0.8.4",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "saxen": "^12.1.0",
     "typeorm": "^1.1.4"
   },
   "devDependencies": {

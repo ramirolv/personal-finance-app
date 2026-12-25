@@ -139,7 +139,9 @@ export class TransactionsService {
     const existing = await this.txs.findOneBy({ id, ownerId: owner() });
     if (!existing) throw new NotFoundException('Movimiento no encontrado');
     const keep = [existing.accountId, existing.destinationAccountId];
-    await this.txs.save(Object.assign(existing, await this.validate(input, keep)));
+    Object.assign(existing, await this.validate(input, keep));
+    existing.importEdited = existing.importId !== null;
+    await this.txs.save(existing);
     return view(await this.txs.findOneByOrFail({ id, ownerId: owner() }));
   }
 

@@ -151,12 +151,12 @@ export const useSync = defineStore('sync', () => {
     const v = vault;
     const match = path.match(/^\/api\/(transactions|accounts|categories|dashboard)(?:[/?]|$)/);
     if (!v || !match) {
-      if (v && path.startsWith('/api/csv') && local.count)
-        throw Error('Sincroniza los cambios antes de importar.');
+      if (v && path.startsWith('/api/csv') && method !== 'GET' && local.count)
+        throw Error('Sincroniza los cambios pendientes antes de continuar.');
       const epoch = generation;
       const result = await request<T>(path, method, payload);
       if (epoch !== generation) throw Error('La sesión cambió.');
-      if (v && path === '/api/csv/import') await sync();
+      if (v && /^\/api\/csv\/import(s\/|$)/.test(path)) await sync();
       return result;
     }
     if (method === 'GET') return structuredClone(read(v.data.ledger, path)) as T;

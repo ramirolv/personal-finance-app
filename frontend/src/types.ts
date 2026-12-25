@@ -53,6 +53,35 @@ export interface Statement {
   items: Entry[];
   nextCursor: string | null;
 }
+export interface ImportItem {
+  row: number;
+  date: string;
+  type: keyof typeof types;
+  account: string;
+  currency: string;
+  destination: string | null;
+  amount: string;
+  category: string;
+  description: string;
+  repeated: 'history' | 'file' | null;
+}
+export interface ImportRecord {
+  id: string;
+  filename: string;
+  total: number;
+  remaining: number;
+  edited: number;
+  adjusted: boolean;
+  createdAt: string;
+}
+export interface ImportPreview {
+  imported: number;
+  dayFirst: boolean;
+  errorCount: number;
+  errors: { row: number; errors: string[] }[];
+  newCategories: { type: string; name: string }[];
+  items: ImportItem[];
+}
 export interface Summary {
   currency: string;
   balance: string;

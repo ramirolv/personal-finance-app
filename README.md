@@ -140,7 +140,7 @@ npm run dev
 - En tarjetas de crédito, el saldo negativo es deuda; el pago es una transferencia hacia la tarjeta.
   La interfaz lo muestra como «Debes».
 
-## CSV
+## Importar y exportar (CSV y Excel)
 
 Columnas: `fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion`
 
@@ -151,14 +151,25 @@ fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
 2026-12-03,transferencia,Banco,Efectivo,-500.00,,,Retiro
 ```
 
-- Delimitador `,` o `;`, UTF-8, decimal con punto, sin separador de miles.
-- Descarga la plantilla en Archivos. Las columnas de referencia contienen las cuentas y
-  categorías activas de tu perfil. Completa las primeras ocho columnas. Las referencias no se importan.
-- Usa cuentas activas. Si hay errores se rechaza el archivo completo.
-- No se usan UUID del archivo. Las coincidencias de fecha, tipo, cuenta de origen, monto y
-  categoría se omiten tanto dentro del CSV como contra el historial. La descripción y el destino
-  no distinguen movimientos. Revisa las filas omitidas y registra a mano operaciones distintas
-  con la misma combinación. Las transferencias se comparan sin categoría.
+- Delimitador `,`, `;` o tabulador, en UTF-8 o Windows-1252 (el CSV normal de Excel).
+- Fechas `AAAA-MM-DD` o `día/mes/año`. Una fecha mes/día como `12/25/2026` se rechaza.
+- Montos con separador de miles, símbolo o coma decimal: `1,234.50`, `Q45.50`, `45,50`.
+  `1.234` se rechaza porque puede ser miles o decimales.
+- También se importa `.xlsx`: la hoja «Movimientos» o, si no existe, la primera, con las mismas
+  columnas. No se aceptan `.xls` ni libros con contraseña.
+- La plantilla de Archivos es un `.xlsx` con listas de tus cuentas y categorías activas. Las hojas
+  «Ejemplos» y «Listas» no se importan. Las listas cubren 2,000 filas; más abajo se escribe a mano.
+- Las cuentas deben existir; también se aceptan las archivadas. Cuentas y categorías se reconocen
+  sin distinguir mayúsculas ni acentos. Una categoría desconocida se crea.
+- Antes de guardar, la vista previa muestra los movimientos, los errores por fila, las categorías
+  nuevas y los posibles repetidos. Si hay errores se rechaza el archivo completo.
+- Es posible repetido lo que coincide en fecha, tipo, cuentas, montos, categoría y descripción con
+  el historial o con otra fila. Se omite salvo que lo marques (`include` con los números de fila en la API).
+- Una importación se puede deshacer desde Archivos (las 10 más recientes). Borra los movimientos que
+  queden de ese archivo, aunque los hayas editado, y las categorías que creó si nadie las usa ni las
+  personalizó. Los ajustes de saldo se conservan. No aplica a lo importado antes de esta versión.
+- La descarga se puede filtrar por cuenta y fechas. Con una cuenta incluye las transferencias que
+  salen y las que entran, siempre con el monto de la cuenta de origen en `monto`.
 - Al exportar, los textos que empiezan con `= + - @` llevan un `'` para que Excel no los ejecute.
 - El CSV contiene movimientos, no cuentas ni saldos iniciales: no sustituye al respaldo.
 
@@ -200,10 +211,12 @@ Los intentos de acceso se limitan en PostgreSQL para compartir el límite entre 
 | GET, POST | `/api/transactions` | filtros: `accountId,type,from,to,q,page,limit` |
 | PUT, DELETE | `/api/transactions/:id` | |
 | GET | `/api/dashboard?month=2026-12` | |
-| GET | `/api/csv/template` | plantilla con referencias |
+| GET | `/api/csv/template` | plantilla de Excel con listas |
 | GET | `/api/accounts/:id/adjustments` | historial de ajustes |
-| GET | `/api/csv/export` | |
+| GET | `/api/csv/export` | filtros: `accountId,from,to` |
 | POST | `/api/csv/import?dryRun=true` | multipart, campo `file` |
+| GET | `/api/csv/imports` | importaciones que se pueden deshacer |
+| DELETE | `/api/csv/imports/:id` | deshacer una importación completa |
 | GET | `/health` | sin autenticación |
 
 ## Respaldo y restauración
