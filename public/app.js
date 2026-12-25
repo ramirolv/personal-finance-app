@@ -34,6 +34,7 @@ async function api(path, { method = 'GET', body } = {}) {
     body = JSON.stringify(body);
   }
   const res = await fetch(path, { method, headers, body });
+  if (res.status === 401 && !$('#workspace').hidden) location.reload();
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -286,4 +287,46 @@ $('#csv-form').onsubmit = run(async (e) => {
   }
 });
 
-editTx(null).then(loadDashboard).catch((e) => notify(e.message));
+async function openWorkspace() {
+  try {
+    await editTx(null);
+    $('#access').hidden = true;
+    $('#workspace').hidden = false;
+    document.body.classList.remove('locked');
+    await run(loadDashboard)();
+  } catch (error) {
+    $('#error').textContent = error.message === 'Inicia sesión para continuar' ? '' : 'No se pudo conectar. Inténtalo de nuevo.';
+  }
+}
+
+$('#login').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    const data = new FormData(form);
+    const bytes = new TextEncoder().encode(data.get('username') + ':' + data.get('password'));
+    const response = await fetch('/auth/login', { method: 'POST', headers: {
+      'X-Requested-With': 'fetch', Authorization: 'Basic ' + btoa(String.fromCharCode(...bytes)),
+    } });
+    if (response.status === 401) {
+      $('#error').textContent = 'Usuario o contraseña incorrectos.';
+      form.elements.password.select();
+      return;
+    }
+    if (!response.ok) throw new Error();
+    form.reset();
+    await openWorkspace();
+  } catch {
+    $('#error').textContent = 'No se pudo conectar. Inténtalo de nuevo.';
+  } finally {
+    button.disabled = false;
+  }
+};
+$('#logout').onclick = run(async () => {
+  await api('/auth/logout', { method: 'POST' });
+  location.replace('/');
+});
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+openWorkspace();

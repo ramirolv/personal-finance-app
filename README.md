@@ -108,7 +108,7 @@ fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
 
 ## API
 
-Autenticación Basic. Toda escritura necesita además el header `X-Requested-With`.
+La web usa APP_USER y APP_PASSWORD con una sesión de 8 horas en cookie HttpOnly. Para cerrar sesión, pulsa «Cerrar sesión». La API también acepta Basic para clientes externos. Toda escritura necesita además el header `X-Requested-With`.
 
 | Método | Ruta | |
 |---|---|---|

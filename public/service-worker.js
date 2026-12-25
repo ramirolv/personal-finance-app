@@ -1,9 +1,9 @@
-const CACHE_NAME = 'finanzas-shell-v1';
+const CACHE_NAME = 'finanzas-shell-v2';
 const SHELL = [
   '/',
   '/index.html',
-  '/styles.css',
-  '/app.js',
+  '/styles.css?v=2',
+  '/app.js?v=2',
   '/manifest.webmanifest',
   '/icons/app.svg',
   '/icons/app-192.png',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (SHELL.includes(url.pathname)) {
+  if (SHELL.includes(url.pathname + url.search)) {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
   }
 });

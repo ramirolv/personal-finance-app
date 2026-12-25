@@ -13,18 +13,29 @@
   <link rel="icon" href="/icons/app.svg" type="image/svg+xml">
   <link rel="icon" href="/icons/app-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=2">
+  <script src="/app.js?v=2" defer></script>
 </head>
-<body>
+<body class="locked">
+  <div id="access">
+    <form id="login" method="post" action="/auth/login">
+      <div class="brand">Finanzas</div>
+      <h1>Iniciar sesión</h1>
+      <label>Usuario<input name="username" autocomplete="username" autocapitalize="none" required></label>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+      <div role="alert" id="error"></div>
+      <button class="primary">Entrar</button>
+    </form>
+  </div>
+  <div id="workspace" hidden>
   <header>
-    <h1>Finanzas</h1>
+    <div class="brand">Finanzas</div>
     <nav>
       <button data-tab="resumen" aria-current="page">Resumen</button>
       <button data-tab="movimientos">Movimientos</button>
       <button data-tab="cuentas">Cuentas</button>
-      <button data-tab="csv">CSV</button>
-    </nav>
+      <button data-tab="csv">Archivos</button>
+    </nav><button id="logout">Cerrar sesión</button>
   </header>
   <p id="connection-status" class="connection-status" role="status" hidden>
     Sin conexión. La interfaz está disponible, pero tus datos y cambios requieren internet.
@@ -32,7 +43,7 @@
   <p id="message" role="status" hidden></p>
   <main>
     <section id="resumen">
-      <div class="filters">
+      <div class="filters"><h1>Resumen</h1>
         <label>Mes <input type="month" id="month"></label>
         <label>Moneda <select id="currency"></select></label>
       </div>
@@ -47,7 +58,7 @@
           <h2>Ingresos y gastos, últimos 6 meses</h2>
           <p class="legend"><i class="income"></i>Ingresos <i class="expense"></i>Gastos</p>
           <div id="trend" class="trend" aria-hidden="true"></div>
-          <details><summary>Ver tabla</summary><table id="trend-table"></table></details>
+          <details><summary>Ver tabla</summary><div class="scroll"><table id="trend-table"></table></div></details>
         </article>
         <article>
           <h2>Gastos por categoría</h2>
@@ -140,5 +151,6 @@
       </article>
     </section>
   </main>
+  </div>
 </body>
 </html>
