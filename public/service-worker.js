@@ -1,9 +1,9 @@
-const CACHE_NAME = 'finanzas-shell-v2';
+const CACHE_NAME = 'finanzas-shell-v3';
 const SHELL = [
   '/',
   '/index.html',
   '/styles.css?v=2',
-  '/app.js?v=2',
+  '/app.js?v=3',
   '/manifest.webmanifest',
   '/icons/app.svg',
   '/icons/app-192.png',

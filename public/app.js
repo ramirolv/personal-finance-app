@@ -28,7 +28,7 @@ function el(tag, props = {}, ...children) {
 }
 
 async function api(path, { method = 'GET', body } = {}) {
-  const headers = { 'X-Requested-With': 'fetch' };
+  const headers = { 'X-Requested-With': 'fetch', 'X-Web-Session': '1' };
   if (body && !(body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(body);
@@ -324,9 +324,17 @@ $('#login').onsubmit = async (event) => {
     button.disabled = false;
   }
 };
+const sessions = 'BroadcastChannel' in window ? new BroadcastChannel('finanzas-session') : null;
+function lockWorkspace() {
+  $('#workspace').hidden = true;
+  location.replace('/');
+}
+if (sessions) sessions.onmessage = lockWorkspace;
+
 $('#logout').onclick = run(async () => {
   await api('/auth/logout', { method: 'POST' });
-  location.replace('/');
+  sessions?.postMessage('logout');
+  lockWorkspace();
 });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 openWorkspace();

@@ -1,13 +1,13 @@
 import { DataSource, type DataSourceOptions } from 'typeorm';
 import type { Config } from '../config.js';
 import { Account, Transaction } from './entities.js';
-import { Init1766600000000 } from './migration.js';
+import { Init1766600000000, Sessions1798156800000 } from './migration.js';
 
 export const dbOptions = (config: Config): DataSourceOptions => ({
   type: 'postgres',
   ...config.db,
   entities: [Account, Transaction],
-  migrations: [Init1766600000000],
+  migrations: [Init1766600000000, Sessions1798156800000],
 });
 
 /** Con varias réplicas, un advisory lock garantiza que solo una migre a la vez. */

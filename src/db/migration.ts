@@ -43,3 +43,16 @@ export class Init1766600000000 implements MigrationInterface {
     await q.query(`DROP TABLE accounts`);
   }
 }
+
+export class Sessions1798156800000 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(`CREATE TABLE web_sessions (
+      token_hash text PRIMARY KEY,
+      expires_at timestamptz NOT NULL
+    )`);
+  }
+
+  async down(q: QueryRunner): Promise<void> {
+    await q.query('DROP TABLE web_sessions');
+  }
+}

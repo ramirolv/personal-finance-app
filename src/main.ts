@@ -1,3 +1,4 @@
+import { DataSource } from 'typeorm';
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -13,7 +14,7 @@ await migrate(config);
 
 const app = await NestFactory.create<NestExpressApplication>(AppModule.register(config));
 app.disable('x-powered-by');
-app.use(security(config.user, config.password));
+app.use(security(config.user, config.password, app.get(DataSource)));
 app.useStaticAssets(fileURLToPath(new URL('../public', import.meta.url)));
 app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
 app.enableShutdownHooks();
