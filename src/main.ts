@@ -1,3 +1,4 @@
+import './env.js';
 import { DataSource } from 'typeorm';
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';

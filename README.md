@@ -1,236 +1,102 @@
+<div align="center">
+
+<img src="frontend/public/icons/app.svg" width="88" alt="">
+
 # Finanzas
 
-Control de gastos, ingresos y transferencias entre cuentas. NestJS 12 + PostgreSQL 17, para Docker Swarm.
+**Tus cuentas claras, en tu propio servidor.**
 
-## Desplegar
+Registra ingresos, gastos y transferencias, y mira cuánto tienes de verdad.<br>
+Desde el teléfono o la computadora, con o sin conexión.
 
-```bash
-docker swarm init                                        # solo la primera vez
-./deploy/deploy.sh                                       # http://servidor:3000
-DOMAIN=finanzas.ejemplo.com ./deploy/deploy.sh           # HTTPS automático
-```
+[![Licencia AGPL v3](https://img.shields.io/badge/licencia-AGPL_v3-075e55)](LICENSE)
+![NestJS 12](https://img.shields.io/badge/NestJS-12-e0234e?logo=nestjs&logoColor=white)
+![Vue 3](https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169e1?logo=postgresql&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-instalable-5a0fc8?logo=pwa&logoColor=white)
 
-Abre la web y completa la configuración inicial descrita en [Usuarios y sesiones](#usuarios-y-sesiones).
+[Inicio rápido](#inicio-rápido) · [Despliegue](docs/despliegue.md) · [Guía de uso](docs/uso.md) · [API](docs/api.md)
 
-> En producción usa HTTPS. Sin DOMAIN necesitas un proxy HTTPS delante del puerto publicado.
-> La cookie Secure no funciona por HTTP en una dirección remota.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/resumen-oscuro.png">
+  <img src="docs/images/resumen.png" width="820" alt="Resumen con el saldo total, los ingresos y gastos del mes y las cuentas">
+</picture>
 
-Con varios nodos usa un registro: `IMAGE=registro.ejemplo.com/finanzas:1.0 ./deploy/deploy.sh`.
-La base de datos queda fijada al nodo con la etiqueta `finanzas.db=true`.
-Para actualizar, vuelve a ejecutar el mismo comando (con el mismo `DOMAIN` y demás variables).
+</div>
 
-Variables configurables: `DB_HOST` (por defecto `db`), `DB_PORT` (`5432`), `DB_NAME` (`finanzas`),
-`DB_USER` (`finanzas`), `DEFAULT_CURRENCY` y
-`PUBLISH_PORT`. En los despliegues incluidos, `DB_NAME`, `DB_USER` y `DB_PORT` también configuran
-el contenedor PostgreSQL. `DB_PASSWORD` se gestiona como secreto en Swarm.
-PostgreSQL solo aplica `DB_NAME` y `DB_USER` al inicializar un volumen vacío; para cambiar esos
-valores en una instalación existente, hay que migrar la base y sus credenciales dentro de PostgreSQL.
+## Qué puedes hacer
 
-Copia [`.env.example`](.env.example) a `.env` para tener la lista de variables a mano. Compose carga `.env` automáticamente. Antes de usarlo, cambia las contraseñas de ejemplo; para desarrollo local define además `DB_HOST=localhost` en tu entorno.
+- 💳 **Reunir tus cuentas:** efectivo, banco, ahorro y tarjetas de crédito, en varias monedas.
+- 🧾 **Entender cada saldo:** el estado de cuenta muestra cuánto tenías antes y después de cada movimiento.
+- 📊 **Ver a dónde va tu dinero:** gastos por categoría y evolución de los últimos seis meses.
+- 📥 **Importar desde Excel o CSV:** revisas todo antes de guardar y puedes deshacerlo.
+- ✈️ **Seguir sin conexión:** con una copia cifrada en tu dispositivo que se sincroniza al volver la red.
+- 👥 **Compartir la instalación:** cada persona ve solo sus propias cuentas.
 
-## Dokploy
+<div align="center">
+<table>
+  <tr>
+    <td><img src="docs/images/movil-resumen.png" width="240" alt="Resumen en el teléfono"></td>
+    <td><img src="docs/images/movil-movimientos.png" width="240" alt="Lista de movimientos por semana"></td>
+    <td><img src="docs/images/movil-cuenta.png" width="240" alt="Estado de cuenta con el saldo antes y después"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Resumen</b></td>
+    <td align="center"><b>Movimientos</b></td>
+    <td align="center"><b>Estado de cuenta</b></td>
+  </tr>
+</table>
+</div>
 
-Sube el proyecto a un repositorio Git (privado) y crea en Dokploy un servicio **Compose**.
+## Inicio rápido
 
-| | Docker Compose (un servidor) | Stack (Swarm) |
-|---|---|---|
-| Compose Path | `./docker-compose.dokploy.yml` | `./stack.dokploy.yml` |
-| Imagen | la construye Dokploy | publícala antes en un registro |
-| Variables | `DB_PASSWORD` | las mismas y `IMAGE` |
-
-En Dokploy también puedes definir `DB_HOST` (por defecto `finanzas-db`), `DB_PORT` (`5432`),
-`DB_NAME` (`finanzas`), `DB_USER` (`finanzas`) y `DEFAULT_CURRENCY`. En ambos modos,
-`DB_NAME`, `DB_USER` y `DB_PORT` se aplican al servicio PostgreSQL incluido. Si conectas una base
-externa, define `DB_HOST` y los parámetros `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` para esa base.
-
-1. En *Environment* define las variables. Usa una contraseña larga (`openssl rand -hex 24`).
-2. En *Domains* añade tu dominio: servicio `api`, puerto `3000`, HTTPS con Let's Encrypt.
-3. Pulsa *Deploy*.
-
-Para Stack: `docker build -t ghcr.io/USUARIO/finanzas:1.0 . && docker push ghcr.io/USUARIO/finanzas:1.0`,
-registra las credenciales en Dokploy si la imagen es privada y marca el nodo de la base:
-`docker node update --label-add finanzas.db=true NODO`.
-
-No uses `deploy/deploy.sh` ni `deploy/backup.sh` con Dokploy. Cambiar `DB_PASSWORD` después del
-primer despliegue no cambia la contraseña ya guardada en PostgreSQL. Respaldo manual:
+Necesitas [Node.js](https://nodejs.org) 22.12 o posterior y [Docker](https://www.docker.com).
 
 ```bash
-docker exec $(docker ps -qf name=finanzas-db | head -n1) pg_dump -U finanzas finanzas | gzip > finanzas.sql.gz
-```
-
-## Interfaz
-
-La interfaz vive en `frontend/src`. Vue Router usa rutas con hash y carga cada vista bajo demanda.
-Pinia separa sesión, cuentas, movimientos, categorías, borradores, sincronización, configuración e interfaz. El store de finanzas coordina las actualizaciones entre vistas. Los estilos adaptan los mismos componentes a móvil y escritorio.
-El botón de `components/ui` procede del registro de [shadcn-vue](https://www.shadcn-vue.com/).
-Los iconos son de Lucide.
-
-Desde la raíz, `npm run build` compila NestJS, comprueba los tipos de Vue y genera
-`dist/public` con Vite. La imagen Docker sirve todo desde el mismo proceso.
-El service worker precarga recursos estáticos. Las respuestas de la API no se guardan en su caché.
-Para actualizar una PWA abierta, cierra todas sus pestañas y vuelve a abrirla.
-
-## Uso sin conexión
-
-En la PWA instalada y con conexión HTTPS, abre **Mi perfil → Uso sin conexión**.
-Activa la copia en un dispositivo privado con una clave local de al menos 12 caracteres.
-Cada usuario tiene una copia cifrada en IndexedDB. Se desbloquea al abrir la aplicación.
-La clave local no se envía al servidor. Cerrar sesión bloquea la copia sin eliminarla.
-Puedes eliminarla desde el perfil después de sincronizar.
-
-Con la copia activa, el último borrador de cuenta o movimiento se cifra en el dispositivo.
-Al desbloquear la copia, la app vuelve a abrir el editor si había cambios sin guardar.
-Guardar o cerrar el editor con la X elimina ese borrador. Los borradores no se sincronizan
-entre dispositivos. Sin copia local, el borrador solo se mantiene en memoria.
-
-Puedes consultar el resumen y la actividad, gestionar cuentas y categorías y registrar
-movimientos y ajustes. Los archivos CSV y la administración de usuarios necesitan conexión.
-La app intenta sincronizar al recuperar la red, al volver al primer plano y al desbloquear
-la copia. Si se cerró la app, vuelve a abrirla. Si la sesión venció, vuelve a iniciar sesión.
-Un conflicto detiene la cola para que puedas revisar el cambio antes de descartarlo.
-La sincronización actual descarga el historial completo de ese usuario.
-
-No borres el almacenamiento del sitio mientras haya cambios pendientes. La solicitud de
-almacenamiento persistente depende del navegador. Perder la clave o los datos locales
-impide recuperar los cambios que aún no llegaron al servidor.
-
-## Desarrollo
-
-Usa Node 22.12 o posterior y PostgreSQL. Para edición con recarga automática, deja
-`npm run dev` activo en el puerto 3000 y ejecuta `npm run dev:web` en otra terminal.
-El servidor de Vite reenvía `/api` y `/auth` a NestJS.
-
-```bash
+git clone https://github.com/ramirolv/personal-finance-app.git
+cd personal-finance-app
 npm ci
-npm run dev  # con las variables de entorno exportadas como se indica abajo
-# Pruebas: usan la base finanzas_test y BORRAN sus tablas
-npm test
-```
+cp .env.example .env   # cambia DB_PASSWORD
 
-Para cargar un `.env` en desarrollo local, expórtalo en la terminal antes de iniciar la app:
+# PostgreSQL con los datos de tu .env
+(set -a; . ./.env; docker run -d --name finanzas-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_DB="$DB_NAME" -e POSTGRES_USER="$DB_USER" -e POSTGRES_PASSWORD="$DB_PASSWORD" \
+  -v finanzas-datos:/var/lib/postgresql/data postgres:17-alpine)
 
-```bash
-set -a
-source .env
-set +a
-export DB_HOST=localhost
 npm run dev
 ```
 
-## Reglas
+Abre <http://localhost:3000> y crea tu usuario administrador.
 
-- Montos en centavos enteros; máximo 2 decimales.
-- Los movimientos guardan el efecto sobre la cuenta: ingresos positivos, gastos y origen de
-  transferencias negativos; el monto de destino de una transferencia es positivo.
-  En la API y el CSV se aceptan importes positivos o negativos para gastos y transferencias
-  y se normalizan a ese esquema. El formulario pide el monto sin signo.
-- El saldo suma el importe inicial, movimientos y ajustes hasta la fecha de corte.
-  El resumen muestra solo saldos de cuentas activas al último día del mes o a hoy, lo que ocurra antes.
-  APP_TIMEZONE define el día contable (por defecto America/Guatemala).
-  Los movimientos de cuentas archivadas siguen en los informes de actividad.
-- En Cuentas → ⋯ → Editar cuenta o corregir saldo, cambiar el saldo actual registra la diferencia con fecha y motivo.
-  Puedes consultarlo en Ver historial de ajustes. No se considera ingreso ni gasto.
-- En Cuentas, toca una cuenta para ver su estado de cuenta. Muestra por línea el monto y el saldo antes y después. El saldo
-  se calcula al consultar, no se guarda: al agregar o editar un movimiento pasado, los siguientes
-  se actualizan solos. Una transferencia aparece en las dos cuentas con el signo de cada una.
-  Incluye movimientos con fecha futura, marcados como tales; el saldo de la cuenta los excluye.
-- Entre monedas distintas, la transferencia pide el monto recibido. No hay conversión automática.
-- El dashboard muestra cada moneda por separado. Las transferencias no cuentan como ingreso ni gasto.
-- La moneda de una cuenta no cambia. Una cuenta con movimientos se archiva, no se borra.
-- En tarjetas de crédito, el saldo negativo es deuda; el pago es una transferencia hacia la tarjeta.
-  La interfaz lo muestra como «Debes».
+## Llévalo a tu servidor
 
-## Importar y exportar (CSV y Excel)
-
-Columnas: `fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion`
-
-```csv
-fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
-2026-12-01,ingreso,Banco,,8500.00,,Salario,Diciembre
-2026-12-02,gasto,Efectivo,,-45.50,,Comida,Almuerzo
-2026-12-03,transferencia,Banco,Efectivo,-500.00,,,Retiro
-```
-
-- Delimitador `,`, `;` o tabulador, en UTF-8 o Windows-1252 (el CSV normal de Excel).
-- Fechas `AAAA-MM-DD` o `día/mes/año`. Una fecha mes/día como `12/25/2026` se rechaza.
-- Montos con separador de miles, símbolo o coma decimal: `1,234.50`, `Q45.50`, `45,50`.
-  `1.234` se rechaza porque puede ser miles o decimales.
-- También se importa `.xlsx`: la hoja «Movimientos» o, si no existe, la primera, con las mismas
-  columnas. No se aceptan `.xls` ni libros con contraseña.
-- La plantilla de Archivos es un `.xlsx` con listas de tus cuentas y categorías activas. Las hojas
-  «Ejemplos» y «Listas» no se importan. Las listas cubren 2,000 filas; más abajo se escribe a mano.
-- Las cuentas deben existir; también se aceptan las archivadas. Cuentas y categorías se reconocen
-  sin distinguir mayúsculas ni acentos. Una categoría desconocida se crea.
-- Antes de guardar, la vista previa muestra los movimientos, los errores por fila, las categorías
-  nuevas y los posibles repetidos. Si hay errores se rechaza el archivo completo.
-- Es posible repetido lo que coincide en fecha, tipo, cuentas, montos, categoría y descripción con
-  el historial o con otra fila. Se omite salvo que lo marques (`include` con los números de fila en la API).
-- Una importación se puede deshacer desde Archivos (las 10 más recientes). Borra los movimientos que
-  queden de ese archivo, aunque los hayas editado, y las categorías que creó si nadie las usa ni las
-  personalizó. Los ajustes de saldo se conservan. No aplica a lo importado antes de esta versión.
-- La descarga se puede filtrar por cuenta y fechas. Con una cuenta incluye las transferencias que
-  salen y las que entran, siempre con el monto de la cuenta de origen en `monto`.
-- Al exportar, los textos que empiezan con `= + - @` llevan un `'` para que Excel no los ejecute.
-- El CSV contiene movimientos, no cuentas ni saldos iniciales: no sustituye al respaldo.
-
-## API
-
-### Usuarios y sesiones
-
-Antes de migrar, respalda PostgreSQL y detén **todas** las réplicas de la API anterior.
-No mezcles versiones durante esta actualización. La versión anterior no filtra por propietario.
-Configura HTTPS y NODE_ENV=production. Docker ya define NODE_ENV.
-
-Con la tabla de usuarios vacía, abre la web y elige el nombre y la contraseña del administrador.
-En producción copia el código de activación de los logs del servicio API en Dokploy.
-Caduca en una hora. Si vence, reinicia la API y usa el código nuevo.
-En desarrollo local no se pide código. Mantén ese entorno fuera de redes públicas.
-
-El primer administrador recibe los datos anteriores a la migración multiusuario.
-Si ya existe cualquier usuario, incluso desactivado, el registro inicial queda cerrado.
-La actualización conserva las credenciales existentes. Puedes retirar las antiguas
-variables de acceso de Dokploy.
-
-DB_USER sigue siendo la cuenta técnica de PostgreSQL. Usa un rol dedicado para esta base.
-
-En **Mi perfil → Usuarios** el administrador puede crear, desactivar y reactivar usuarios.
-Las cuentas, los movimientos y las categorías de cada usuario son privados.
-Los usuarios nuevos comienzan sin datos. Desactivar un usuario revoca sus sesiones.
-El acceso Basic de clientes externos se ha retirado.
-
-Todas las escrituras requieren X-Requested-With. Envía JSON a POST /auth/login con username
-y password y conserva la cookie HttpOnly. En producción la cookie exige HTTPS.
-La sesión caduca tras 30 minutos de inactividad o 8 horas en total.
-GET /auth/me devuelve la identidad actual. POST /auth/logout revoca la sesión.
-Los intentos de acceso se limitan en PostgreSQL para compartir el límite entre réplicas.
-
-| Método | Ruta | |
-|---|---|---|
-| GET, POST | `/api/accounts` | listar, crear |
-| PATCH, DELETE | `/api/accounts/:id` | editar/archivar, borrar |
-| GET, POST | `/api/transactions` | filtros: `accountId,type,from,to,q,page,limit` |
-| PUT, DELETE | `/api/transactions/:id` | |
-| GET | `/api/dashboard?month=2026-12` | |
-| GET | `/api/csv/template` | plantilla de Excel con listas |
-| GET | `/api/accounts/:id/adjustments` | historial de ajustes |
-| GET | `/api/csv/export` | filtros: `accountId,from,to` |
-| POST | `/api/csv/import?dryRun=true` | multipart, campo `file` |
-| GET | `/api/csv/imports` | importaciones que se pueden deshacer |
-| DELETE | `/api/csv/imports/:id` | deshacer una importación completa |
-| GET | `/health` | sin autenticación |
-
-## Respaldo y restauración
+Con Docker Swarm y un dominio que apunte a tu servidor, un comando construye la app, crea la base de
+datos y activa HTTPS:
 
 ```bash
-./deploy/backup.sh        # crea backups/finanzas-FECHA.sql.gz
-docker service scale finanzas_api=0
-gunzip -c backups/ARCHIVO.sql.gz | docker exec -i $(docker ps -qf name=finanzas_db) psql -U finanzas -v ON_ERROR_STOP=1 finanzas
-docker service scale finanzas_api=2
+docker swarm init   # solo la primera vez
+DOMAIN=finanzas.ejemplo.com ./deploy/deploy.sh
 ```
 
-Copia los respaldos fuera del servidor.
+También funciona con [Dokploy](docs/despliegue.md#dokploy). La guía explica el
+[primer acceso](docs/despliegue.md#primer-acceso-y-usuarios) y los
+[respaldos](docs/despliegue.md#respaldo-y-restauración).
 
-## Cambiar la contraseña
+## Documentación
 
-Abre **Mi perfil → Cambiar contraseña**. Introduce tu contraseña actual y la nueva.
-Este cambio cierra todas tus sesiones.
+| Guía | Contenido |
+|---|---|
+| [Uso](docs/uso.md) | Cuentas y saldos, importar y exportar, uso sin conexión |
+| [Despliegue](docs/despliegue.md) | Docker Swarm, Dokploy, usuarios, respaldos |
+| [Desarrollo](docs/desarrollo.md) | Entorno local, variables, pruebas, interfaz |
+| [API](docs/api.md) | Autenticación y rutas |
+
+## Contribuir
+
+Los *issues* y *pull requests* son bienvenidos. Antes de enviar un cambio, ejecuta `npm test`.
+Las pruebas **borran las tablas** de la base `finanzas_test`: no la uses para datos reales.
+
+## Licencia
+
+[GNU AGPL v3](LICENSE). Puedes usarla, modificarla y compartirla. Si ofreces una versión modificada
+como servicio en la red, debes poner su código a disposición de quienes la usan.

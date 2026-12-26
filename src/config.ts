@@ -16,8 +16,8 @@ export function loadConfig() {
     db: {
       host: env('DB_HOST', '127.0.0.1'),
       port: Number(env('DB_PORT', '5432')),
-      database: env('DB_NAME', 'postgres'),
-      username: env('DB_USER', 'postgres'),
+      database: env('DB_NAME', 'finanzas'),
+      username: env('DB_USER', 'finanzas'),
       password: env('DB_PASSWORD'),
     },
     currency: env('DEFAULT_CURRENCY', 'GTQ'),

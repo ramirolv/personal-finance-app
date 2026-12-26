@@ -37,7 +37,11 @@ export async function migrate(config: Config, attempts = 30): Promise<void> {
       break;
     } catch (error) {
       if (i >= attempts) throw error;
-      console.log(`Base de datos no disponible, reintento ${i}/${attempts}`);
+      const { host, port, database, username } = config.db;
+      const reason = (error as Error).message || (error as { code?: string }).code;
+      console.log(
+        `No se pudo conectar a ${database} en ${host}:${port} como ${username} (${reason}), reintento ${i}/${attempts}`,
+      );
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
