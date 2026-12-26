@@ -15,8 +15,8 @@ export const useAccounts = defineStore('accounts', {
     remove(id: string) {
       return api('/api/accounts/' + id, 'DELETE');
     },
-    statement(id: string, cursor: string | null) {
-      const query = new URLSearchParams({ limit: '50', ...(cursor ? { cursor } : {}) });
+    statement(id: string, cursor: string | null, limit: number) {
+      const query = new URLSearchParams({ limit: String(limit), ...(cursor ? { cursor } : {}) });
       return api<Statement>('/api/accounts/' + id + '/statement?' + query);
     },
     adjustments(id: string) {

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Scale } from '@lucide/vue';
 import { icons as categoryIcons } from '../components/categoryIcons';
 import { useInfiniteScroll } from '../composables/useInfiniteScroll';
+import { usePages } from '../composables/usePages';
 import { useAccounts } from '../stores/accounts';
 import { useCategories } from '../stores/categories';
 import { useFinance } from '../stores/finance';
@@ -25,45 +26,24 @@ const icons = {
   adjustment: Scale,
 };
 
-const items = ref<Entry[]>([]);
 const initial = ref('');
-const more = ref(false);
-const loading = ref(false);
-const error = ref('');
-let cursor: string | null = null;
-let generation = 0;
-async function load() {
-  if (loading.value) return;
-  const current = generation;
-  loading.value = true;
-  error.value = '';
-  try {
-    const result = await store.statement(id.value, cursor);
-    if (current !== generation) return;
-    items.value.push(...result.items);
-    initial.value = result.initialBalance;
-    cursor = result.nextCursor;
-    more.value = !!cursor;
-  } catch {
-    if (current === generation) error.value = 'No se pudo cargar el estado de cuenta.';
-  } finally {
-    if (current === generation) loading.value = false;
-  }
-}
-// Cualquier cambio puede alterar los saldos siguientes, así que se vuelve a pedir desde el inicio.
-watch(
-  [id, () => finance.revision],
-  () => {
-    generation++;
-    cursor = null;
-    items.value = [];
-    more.value = false;
-    loading.value = false;
-    if (id.value) void load();
+const { items, more, loading, error, load, refresh, update, cancel } = usePages<Entry>(
+  async (cursor, limit) => {
+    const current = id.value;
+    const result = await store.statement(current, cursor, limit);
+    if (current === id.value) initial.value = result.initialBalance;
+    return result;
   },
-  { immediate: true },
+  50,
+  'No se pudo cargar el estado de cuenta.',
 );
-onUnmounted(() => generation++);
+watch(id, (value) => (value ? refresh() : cancel()), { immediate: true });
+// Cualquier cambio puede alterar los saldos siguientes, así que se vuelve a pedir todo lo visible.
+watch(
+  () => finance.revision,
+  () => id.value && update(),
+);
+onUnmounted(cancel);
 const sentinel = useInfiniteScroll(load);
 
 const amount = (value: string) => money(value, account.value?.currency);

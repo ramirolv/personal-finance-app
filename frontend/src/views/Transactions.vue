@@ -27,7 +27,8 @@ const accounts = computed(() => new Map(accountStore.accounts.map((a) => [a.id, 
 const icons = { income: ArrowDownLeft, expense: ArrowUpRight, transfer: ArrowLeftRight };
 const categories = computed(() => new Map(categoryStore.categories.map((c) => [c.id, c])));
 const category = (t: Tx) => categories.value.get(t.categoryId ?? '');
-watch([filters, () => store.revision], transactions.refresh, { immediate: true, deep: true });
+watch(filters, transactions.refresh, { immediate: true, deep: true });
+watch(() => store.revision, transactions.update);
 onUnmounted(transactions.cancel);
 const sentinel = useInfiniteScroll(load);
 function week(date: string) {
