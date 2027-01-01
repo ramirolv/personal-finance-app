@@ -93,10 +93,17 @@ export function usePages<T extends { id: string }>(
     }
     waiting = false;
   }
-  /** Quita una fila al instante; después hay que llamar a `update`. */
+  /** Conserva la página y el cursor al borrar una fila ya cargada. */
   function drop(id: string) {
+    const index = items.value.findIndex((row) => row.id === id);
+    if (index < 0) return;
+    const resume = loading.value || waiting;
     cancel();
-    items.value = items.value.filter((r) => r.id !== id);
+    waiting = false;
+    items.value.splice(index, 1);
+    // La copia local usa desplazamientos. El cursor del servidor es una clave estable.
+    if (cursor && /^\d+$/.test(cursor)) cursor = String(Number(cursor) - 1);
+    if (more.value && (resume || !items.value.length)) void load();
   }
   return { items, more, loading, error, load, refresh, update, cancel, clear, drop };
 }

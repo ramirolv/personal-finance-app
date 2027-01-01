@@ -64,7 +64,7 @@ async function remove(t: Tx) {
   try {
     const undo = restorable(t) ? () => void restore(t) : null;
     await transactions.remove(t.id);
-    await store.changed('Movimiento borrado', undo);
+    await store.changed('Movimiento borrado', undo, 'balances');
   } finally {
     removing.value = false;
   }

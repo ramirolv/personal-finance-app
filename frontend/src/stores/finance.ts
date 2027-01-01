@@ -22,16 +22,21 @@ export const useFinance = defineStore('finance', () => {
     if (!settings.settings) await settings.load();
     if (current === session) await Promise.all([accounts.load(), categories.load()]);
   }
-  async function changed(message: string, undo: (() => void) | null = null) {
+  async function changed(
+    message: string,
+    undo: (() => void) | null = null,
+    scope: 'all' | 'balances' = 'all',
+  ) {
     ui.undo = undo;
     ui.notice = message;
     const current = session;
     try {
-      await load();
+      if (scope === 'balances') await accounts.load();
+      else await load();
     } catch {
       if (current === session) ui.notice = 'Cambio guardado. Recarga para actualizar los saldos.';
     }
-    if (current === session) revision.value++;
+    if (current === session && scope === 'all') revision.value++;
   }
   function reset() {
     session++;

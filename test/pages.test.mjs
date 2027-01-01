@@ -52,8 +52,10 @@ test('borrar quita la fila al instante y no salta ninguna', async () => {
   list.drop('3');
   assert.equal(ids().length, 24);
   assert.ok(!ids().includes('3'));
-  await list.update();
-  assert.deepEqual(ids(), state.rows.slice(0, 25).map((r) => r.id));
+  assert.deepEqual(state.limits, [25]);
+  await list.load();
+  assert.deepEqual(ids(), state.rows.slice(0, 49).map((r) => r.id));
+  assert.deepEqual(state.limits, [25, 25]);
 });
 
 test('si falla la actualización se conserva la lista y reintentar la repite', async () => {
@@ -86,4 +88,28 @@ test('respeta el máximo del servidor y descarta respuestas anteriores', async (
   await old;
   await settle();
   assert.deepEqual(ids(), ['otra']);
+});
+
+test('borrar el último movimiento de una página conserva la clave del servidor', async () => {
+  const calls = [];
+  const list = usePages(async (cursor) => {
+    calls.push(cursor);
+    return cursor
+      ? { items: [{ id: 'c' }], nextCursor: null }
+      : { items: [{ id: 'a' }, { id: 'b' }], nextCursor: 'clave-b' };
+  }, 2, 'fallo');
+  await list.load();
+  list.drop('b');
+  assert.deepEqual(calls, [null]);
+  await list.load();
+  assert.deepEqual(calls, [null, 'clave-b']);
+  assert.deepEqual(list.items.value.map((r) => r.id), ['a', 'c']);
+});
+
+test('un borrado anterior no cancela una búsqueda nueva', async () => {
+  const { list, ids } = setup(30);
+  list.refresh();
+  list.drop('anterior');
+  await settle();
+  assert.equal(ids().length, 25);
 });

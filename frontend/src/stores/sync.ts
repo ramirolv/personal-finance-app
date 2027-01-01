@@ -63,14 +63,14 @@ export const useSync = defineStore('sync', () => {
     retry = window.setTimeout(() => void sync(), backoff);
     backoff = Math.min(backoff * 2, 120000);
   }
-  async function sync(discard = false) {
+  async function sync(discard = false, localDelete?: Change) {
     const v = vault;
     if (!v || local.syncing || !navigator.onLine) return;
     let current: Change | undefined;
     local.syncing = true;
     clearTimeout(retry);
     try {
-      // La cola solo se recorta al guardar la nueva copia. Los reintentos usan los mismos IDs.
+      // Los reintentos usan los mismos IDs hasta guardar la confirmación en la copia.
       if (discard && local.conflict) {
         const queue = v.data.queue.map((op) =>
           op.opId === local.conflict ? { ...op, skipped: true } : op,
@@ -86,7 +86,11 @@ export const useSync = defineStore('sync', () => {
         await request('/api/sync', 'POST', op);
         current = undefined;
       }
-      const ledger = await snapshot(v.data.me.id);
+      // Un borrado individual confirmado ya está aplicado en la copia local.
+      // Al reconectar, reintentar o sincronizar manualmente sí conciliamos todo.
+      const deletedLocally =
+        localDelete && !local.stale && batch.length === 1 && batch[0] === localDelete;
+      const ledger = deletedLocally ? v.data.ledger : await snapshot(v.data.me.id);
       if (v !== vault) return;
       // Un cambio local durante la petición invalida esta instantánea.
       if (v.data.queue !== batch) {
@@ -97,7 +101,7 @@ export const useSync = defineStore('sync', () => {
       if (v !== vault) return;
       Object.assign(local, { issue: '', conflict: '', stale: false });
       backoff = 5000;
-      local.snapshotVersion++;
+      if (!deletedLocally) local.snapshotVersion++;
     } catch (e) {
       if (v !== vault) return;
       local.conflict =
@@ -175,7 +179,7 @@ export const useSync = defineStore('sync', () => {
     const result = apply(next.ledger, op);
     next.queue.push(op);
     await save(v, next, clearDraft);
-    void sync();
+    void sync(false, op.resource === 'transactions' && method === 'DELETE' ? op : undefined);
     return structuredClone(result) as T;
   }
 
