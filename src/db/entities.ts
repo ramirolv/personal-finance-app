@@ -1,3 +1,5 @@
+import type { TxType } from '../shared/transactions.js';
+export { TX_TYPES, type TxType } from '../shared/transactions.js';
 import {
   Column,
   CreateDateColumn,
@@ -12,9 +14,7 @@ const cents: ValueTransformer = {
 };
 
 export const ACCOUNT_TYPES = ['cash', 'bank', 'savings', 'credit', 'other'] as const;
-export const TX_TYPES = ['income', 'expense', 'transfer'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
-export type TxType = (typeof TX_TYPES)[number];
 
 @Entity('accounts')
 export class Account {

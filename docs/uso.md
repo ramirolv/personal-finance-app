@@ -67,6 +67,9 @@ fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
 En la PWA instalada y con conexión HTTPS, abre **Mi perfil → Uso sin conexión**.
 Activa la copia en un dispositivo privado con una clave local de al menos 12 caracteres.
 Cada usuario tiene una copia cifrada en IndexedDB. Se desbloquea al abrir la aplicación.
+La primera descarga incluye todo tu historial. Después se descargan los cambios
+desde la última sincronización. Si la copia quedó demasiado atrasada, la aplicación
+vuelve a solicitar el historial completo automáticamente.
 La clave local no se envía al servidor. Cerrar sesión bloquea la copia sin eliminarla.
 Puedes eliminarla desde el perfil después de sincronizar.
 
@@ -80,7 +83,6 @@ movimientos y ajustes. Los archivos CSV y la administración de usuarios necesit
 La app intenta sincronizar al recuperar la red, al volver al primer plano y al desbloquear
 la copia. Si se cerró la app, vuelve a abrirla. Si la sesión venció, vuelve a iniciar sesión.
 Un conflicto detiene la cola para que puedas revisar el cambio antes de descartarlo.
-La sincronización actual descarga el historial completo de ese usuario.
 
 No borres el almacenamiento del sitio mientras haya cambios pendientes. La solicitud de
 almacenamiento persistente depende del navegador. Perder la clave o los datos locales

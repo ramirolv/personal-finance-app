@@ -2,6 +2,37 @@
 
 [← Volver al README](../README.md)
 
+## Publicación de las rutas de Vue
+
+En Dokploy usa el archivo Compose incluido. Docker instala las dependencias con `npm ci`,
+compila la interfaz y la API y ejecuta Nest en el puerto interno 3000. Se incluye PostgreSQL 17.
+No hace falta instalar Node, Vite ni Nginx en el servidor si ya tienes Dokploy y Docker.
+
+1. Antes de actualizar, respalda la base de datos. El arranque aplica una migración
+   que registra cambios por usuario en PostgreSQL. Mantén el volumen existente.
+2. Publica en la raíz de un dominio o subdominio. Configura la ruta `/` sin quitar prefijos,
+   el servicio `api`, el puerto de contenedor `3000` y HTTPS. Conserva la ruta y la consulta
+   completas. El proxy debe enviar también `/api`, `/auth` y los archivos estáticos a Nest.
+3. En producción con Dokploy expón solo el proxy por 80/443. Mantén 3000 y 5432 en redes
+   internas. No redirijas los errores de la API a la página de Vue.
+4. Verifica el despliegue sin cookies. Estas peticiones deben devolver, en orden,
+   200 con JSON, 200 con HTML y 401 con JSON.
+
+```bash
+base=https://finanzas.ejemplo.com
+curl -i "$base/health"
+curl -I "$base/movimientos?currency=GTQ"
+curl -i "$base/api/transactions"
+```
+
+Abre una cuenta, recarga su URL y verifica que la vista se mantiene. Para actualizar
+una PWA anterior, sincroniza la cola y cierra todas sus pestañas antes de volver a abrirla.
+No borres el almacenamiento si tienes datos pendientes. Las rutas pueden incluir filtros
+en la consulta. Configura el proxy para omitir la consulta en los registros de acceso.
+
+Referencias de [Vue Router](https://router.vuejs.org/guide/essentials/history-mode.html)
+y [dominios de Dokploy](https://docs.dokploy.com/docs/core/domains/others).
+
 ## Docker Swarm
 
 ```bash

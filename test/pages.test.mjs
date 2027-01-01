@@ -9,7 +9,7 @@ before(async () => {
     configFile: false, root: 'frontend', logLevel: 'error', appType: 'custom',
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
-  ({ usePages } = await vite.ssrLoadModule('/src/composables/usePages.ts'));
+  ({ usePages } = await vite.ssrLoadModule('/src/shared/composables/usePages.ts'));
 });
 after(() => vite.close());
 
@@ -115,7 +115,7 @@ test('un borrado anterior no cancela una búsqueda nueva', async () => {
 });
 
 test('el detalle de gastos respeta la categoría exacta, moneda y período del resumen', async () => {
-  const { read } = await vite.ssrLoadModule('/src/services/ledger.ts');
+  const { read } = await vite.ssrLoadModule('/src/core/sync/ledger.ts');
   globalThis.location ??= { origin: 'http://localhost' };
   const base = { accountId: 'a', type: 'expense', date: '2025-12-10', category: 'Transporte', amount: '-100.00' };
   const copy = {
@@ -138,7 +138,7 @@ test('el detalle de gastos respeta la categoría exacta, moneda y período del r
 });
 
 test('la copia local preserva el logo, rechaza enlaces inválidos y permite quitarlo', async () => {
-  const { apply } = await vite.ssrLoadModule('/src/services/ledger.ts');
+  const { apply } = await vite.ssrLoadModule('/src/core/sync/ledger.ts');
   const copy = { accounts: [], transactions: [], adjustments: [], settings: { currency: 'GTQ' } };
   const change = (payload, method = 'PATCH') =>
     apply(copy, { resource: 'accounts', id: 'a', method, payload });
@@ -155,7 +155,7 @@ test('la copia local preserva el logo, rechaza enlaces inválidos y permite quit
 
 test('el enlace de Resumen permite reconstruir el filtro sin estado previo', async () => {
   const { createRouter, createMemoryHistory } = await import('vue-router');
-  const { expenseRoute, expenseFilters } = await vite.ssrLoadModule('/src/expenseRoute.ts');
+  const { expenseRoute, expenseFilters } = await vite.ssrLoadModule('/src/modules/transactions/expenseRoute.ts');
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/movimientos', component: {} }],
@@ -167,4 +167,31 @@ test('el enlace de Resumen permite reconstruir el filtro sin estado previo', asy
     });
   }
   assert.equal(expenseFilters(router.resolve('/movimientos').query), null);
+});
+
+test('las rutas antiguas migran con filtros sin tomar rutas externas ni de API', async () => {
+  const { legacyRoute, pageRoute } = await vite.ssrLoadModule('../src/shared/routes.ts');
+  assert.equal(legacyRoute('/', '#/movimientos?category=Caf%C3%A9'), '/movimientos?category=Caf%C3%A9');
+  assert.equal(legacyRoute('/index.html', '#/cuentas/123'), '/cuentas/123');
+  for (const url of ['/api/accounts', '/auth/me', '//example.org', '/assets/main.js']) {
+    assert.equal(legacyRoute('/', '#' + url), undefined);
+    assert.equal(pageRoute.test(url), false);
+  }
+});
+
+test('las reglas compartidas validan transferencias y montos en la copia local', async () => {
+  const { apply } = await vite.ssrLoadModule('/src/core/sync/ledger.ts');
+  const accounts = ['GTQ','GTQ','USD'].map((currency,i) => ({ currency, id: String(i) }));
+  const local = { accounts, transactions: [], categories: [] };
+  const add = (data) => apply(local, {
+    opId: 'op', id: 'm', resource: 'transactions', method: 'POST',
+    payload: { date: '2026-12-31', accountId: '0', type: 'transfer', amount: '1.01', ...data },
+  });
+  assert.throws(() => add({ destinationAccountId: '1', destinationAmount: '1.02' }));
+  assert.throws(() => add({ destinationAccountId: '2' }));
+  assert.throws(() => add({ type: 'income', amount: '-1' }));
+  assert.throws(() => add({ type: 'expense', amount: '1.001' }));
+  assert.throws(() => add({ type: 'expense', date: '2026-02-30' }));
+  const movement = add({ destinationAccountId: '1' });
+  assert.deepEqual([movement.amount, movement.destinationAmount], ['-1.01', '1.01']);
 });

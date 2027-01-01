@@ -1,5 +1,5 @@
-import {SyncController} from './sync.js';
-import {UsersController} from './users.js'
+import { SyncController } from './sync/controller.js';
+import { UsersController } from './users.js';
 import { CategoriesController } from './categories.js';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -17,11 +17,26 @@ export class AppModule {
   static register(config: Config): DynamicModule {
     return {
       module: AppModule,
-      imports: [TypeOrmModule.forRoot(dbOptions(config)), TypeOrmModule.forFeature([Account, Transaction])],
-      controllers: [SyncController,UsersController,CategoriesController, AccountsController, TransactionsController, CsvController, DashboardController, HealthController],
+      imports: [
+        TypeOrmModule.forRoot(dbOptions(config)),
+        TypeOrmModule.forFeature([Account, Transaction]),
+      ],
+      controllers: [
+        SyncController,
+        UsersController,
+        CategoriesController,
+        AccountsController,
+        TransactionsController,
+        CsvController,
+        DashboardController,
+        HealthController,
+      ],
       providers: [
         { provide: 'DEFAULT_CURRENCY', useValue: config.currency },
-        AccountsService, TransactionsService, CsvService, DashboardService,
+        AccountsService,
+        TransactionsService,
+        CsvService,
+        DashboardService,
       ],
     };
   }

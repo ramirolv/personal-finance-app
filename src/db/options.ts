@@ -1,3 +1,4 @@
+import { SyncChanges1798934400000 } from './sync-changes.js';
 import { Sync1798588800000, Ledger1798502400000 } from './ledger.js';
 import { AccountLogo1798848000000 } from './account-logo.js';
 import { Imports1798761600000 } from './imports.js';
@@ -27,6 +28,7 @@ export const dbOptions = (config: Config): DataSourceOptions => ({
     SignedAmounts1798675200000,
     Imports1798761600000,
     AccountLogo1798848000000,
+    SyncChanges1798934400000,
   ],
 });
 

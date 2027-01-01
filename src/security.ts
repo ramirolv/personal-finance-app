@@ -1,3 +1,4 @@
+import { pageRoute } from './shared/routes.js';
 import type { DataSource } from 'typeorm';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
@@ -59,11 +60,13 @@ export function security(db: DataSource) {
     res.setHeader('Cache-Control', 'no-store');
     const path = req.path;
     const read = ['GET', 'HEAD'].includes(req.method);
+    if (read && pageRoute.test(path)) {
+      req.url = '/index.html';
+      return next();
+    }
     if (
       read &&
       ([
-        '/',
-        '/index.html',
         '/registerSW.js',
         '/manifest.webmanifest',
         '/service-worker.js',

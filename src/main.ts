@@ -23,4 +23,5 @@ app.useGlobalPipes(
   new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
 );
 app.enableShutdownHooks();
-await app.listen(config.port, '0.0.0.0');
+// La instalación local sin código de activación no debe exponerse a la red.
+await app.listen(config.port, process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');

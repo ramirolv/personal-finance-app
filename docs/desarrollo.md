@@ -23,9 +23,24 @@ contraseña `finanzas`, o las variables `DB_*` de la terminal. Créala antes de 
 
 ## Interfaz
 
-La interfaz vive en `frontend/src`. Vue Router usa rutas con hash y carga cada vista bajo demanda.
+La interfaz vive en `frontend/src`. Vue Router usa History Mode y carga las vistas bajo demanda.
+Para agregar una página, registra su ruta en `core/router/router.ts` y actualiza `src/shared/routes.ts`
+en la raíz del repositorio. Nest y Workbox comparten esa lista. Los enlaces anteriores
+como `/#/movimientos?category=Comida` se convierten a la ruta nueva al abrir la aplicación.
+
+- `frontend/src/modules` contiene cuentas, categorías, resumen, movimientos, archivos y editor.
+  Cada módulo agrupa su vista, componentes, estado y funciones específicas.
+- `frontend/src/core` contiene autenticación, HTTP, navegación, coordinación del estado
+  y sincronización con la copia cifrada.
+- `frontend/src/shared` contiene los componentes y funciones de presentación reutilizables.
+- `src/shared` contiene reglas de dominio y contratos que se ejecutan en navegador y servidor.
+  Mantén este código independiente de Nest, TypeORM, Node y el DOM.
+  Las consultas SQL agregan los movimientos del servidor y la copia local los lee en memoria.
+  Ambos usan las mismas reglas para validar operaciones y calcular el resumen.
+- `src/sync` procesa la cola de escrituras y entrega los cambios desde el último cursor.
+  Consulta el [contrato de sincronización](api.md#sincronización).
 Pinia separa sesión, cuentas, movimientos, categorías, borradores, sincronización, configuración e interfaz. El store de finanzas coordina las actualizaciones entre vistas. Los estilos adaptan los mismos componentes a móvil y escritorio.
-El botón de `components/ui` procede del registro de [shadcn-vue](https://www.shadcn-vue.com/).
+El botón de `shared/components/ui` procede del registro de [shadcn-vue](https://www.shadcn-vue.com/).
 Los iconos son de Lucide.
 
 Desde la raíz, `npm run build` compila NestJS, comprueba los tipos de Vue y genera

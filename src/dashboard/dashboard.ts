@@ -3,7 +3,8 @@ import { BadRequestException, Controller, Get, Injectable, Query } from '@nestjs
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.js';
-import { businessDate, fromCents, toCents } from '../money.js';
+import { businessDate } from '../money.js';
+import { summaryPeriod, summarize } from '../shared/summary.js';
 
 const MONTH = /^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/;
 
@@ -17,11 +18,9 @@ export class DashboardService {
   /** Todo se agrupa por moneda: sumar GTQ con USD daría un número sin sentido. */
   async summary(month: string) {
     const first = `${month}-01`;
-    const today = businessDate();
-    const end = new Date(first + 'T12:00:00Z');
-    end.setUTCMonth(end.getUTCMonth() + 1, 0);
-    const cutoff = end.toISOString().slice(0, 10) < today ? end.toISOString().slice(0, 10) : today;
-    const accounts = (await this.accounts.list(cutoff)).filter((a) => !a.archived);
+    const period = summaryPeriod(month, businessDate());
+    const { cutoff } = period;
+    const accounts = await this.accounts.list(cutoff);
 
     const flows: any[] = await this.db.query(
       `
@@ -42,41 +41,7 @@ export class DashboardService {
       [first, owner(), cutoff],
     );
 
-    const [y, m] = month.split('-').map(Number);
-    const months = Array.from({ length: 6 }, (_, i) =>
-      new Date(Date.UTC(y, m - 6 + i, 1)).toISOString().slice(0, 7),
-    );
-
-    const currencies = [
-      ...new Set([...accounts.map((a) => a.currency), ...flows.map((r): string => r.currency)]),
-    ]
-      .sort()
-      .map((currency) => {
-        const total = (mo: string, type: string) =>
-          Number(
-            flows.find((f) => f.currency === currency && f.month === mo && f.type === type)
-              ?.total ?? 0,
-          );
-        const balance = accounts
-          .filter((a) => a.currency === currency)
-          .reduce((sum, a) => sum + toCents(a.balance)!, 0);
-        return {
-          currency,
-          balance: fromCents(balance),
-          income: fromCents(total(month, 'income')),
-          expense: fromCents(total(month, 'expense')),
-          net: fromCents(total(month, 'income') - total(month, 'expense')),
-          trend: months.map((mo) => ({
-            month: mo,
-            income: fromCents(total(mo, 'income')),
-            expense: fromCents(total(mo, 'expense')),
-          })),
-          categories: categories
-            .filter((c) => c.currency === currency)
-            .map((c) => ({ category: c.category, total: fromCents(c.total) })),
-        };
-      });
-    return { month, cutoff, currencies, accounts };
+    return summarize(period, accounts, flows, categories);
   }
 }
 

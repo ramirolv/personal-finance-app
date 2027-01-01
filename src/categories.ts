@@ -1,3 +1,4 @@
+import { byName } from './shared/order.js';
 import { owner } from './identity.js';
 import {
   Body,
@@ -43,11 +44,13 @@ export class CategoryDto {
 @Controller('api/categories')
 export class CategoriesController {
   constructor(@InjectEntityManager() private readonly db: EntityManager) {}
-  @Get() list() {
-    return this.db.query(
-      'SELECT id,type,name,icon,color,archived FROM categories WHERE owner_id=$1 ORDER BY archived, name',
-      [owner()],
+  @Get() async list(ids?: string[]) {
+    const rows = await this.db.query(
+      `SELECT id,type,name,icon,color,archived FROM categories WHERE owner_id=$1
+       ${ids ? 'AND id=ANY($2::uuid[])' : ''}`,
+      ids ? [owner(), ids] : [owner()],
     );
+    return rows.sort(byName);
   }
   @Post() create(@Body() input: CategoryDto) {
     return this.save(input);

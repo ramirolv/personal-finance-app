@@ -20,12 +20,12 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 import type { Response } from 'express';
-import type { TxData } from '../transactions/rules.js';
+import type { TxData } from '../shared/transactions.js';
 import { DataSource } from 'typeorm';
 import { Account, Transaction } from '../db/entities.js';
 import { IsOptional, IsUUID, Matches } from 'class-validator';
 import { fromCents, isDate } from '../money.js';
-import { validateTx } from '../transactions/rules.js';
+import { validateTx } from '../shared/transactions.js';
 import { decode, fold, readAmount, readDate } from './normalize.js';
 import {
   buildTemplate,

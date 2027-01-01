@@ -1,4 +1,5 @@
-import { validLogo } from '../logo.js';
+import { byName } from '../shared/order.js';
+import { validLogo } from '../shared/logo.js';
 import { owner } from '../identity.js';
 import {
   BadRequestException,
@@ -123,6 +124,7 @@ export class AccountsService {
   async list(
     cutoff = businessDate(),
     manager: EntityManager = this.accounts.manager,
+    ids?: string[],
   ): Promise<AccountView[]> {
     const rows: any[] = await manager.query(
       `
@@ -131,10 +133,10 @@ export class AccountsService {
       FROM accounts a
       LEFT JOIN (
         SELECT account_id, SUM(amount) AS total FROM (${ENTRIES}) e
-        WHERE date<=$2 GROUP BY account_id
+        WHERE date<=$2 ${ids ? 'AND account_id=ANY($3::uuid[])' : ''} GROUP BY account_id
       ) m ON m.account_id = a.id
-      WHERE a.owner_id=$1 ORDER BY a.archived, lower(a.name)`,
-      [owner(), cutoff],
+      WHERE a.owner_id=$1 ${ids ? 'AND a.id=ANY($3::uuid[])' : ''}`,
+      ids ? [owner(), cutoff, ids] : [owner(), cutoff],
     );
     return rows.map((r) => ({
       id: r.id,
@@ -145,7 +147,7 @@ export class AccountsService {
       archived: r.archived,
       initialBalance: fromCents(r.initial_balance),
       balance: fromCents(r.balance),
-    }));
+    })).sort(byName);
   }
 
   /** Estado de cuenta: el saldo de cada línea se calcula al consultar y nunca se guarda. */

@@ -1,3 +1,4 @@
+import { pageRoute } from '../src/shared/routes';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwind from '@tailwindcss/vite';
@@ -15,7 +16,7 @@ export default defineConfig({
         inlineWorkboxRuntime: true,
         globPatterns: ['**/*.{css,js,html,svg,png,webmanifest}'],
         navigateFallback: 'index.html',
-        navigateFallbackAllowlist: [/^\/(index\.html)?$/],
+        navigateFallbackAllowlist: [pageRoute],
         cleanupOutdatedCaches: true,
       },
     }),

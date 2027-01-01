@@ -49,7 +49,7 @@ before(async () => {
     host: env.DB_HOST, port: Number(env.DB_PORT), database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD,
   });
   await db.connect();
-  await db.query('DROP TABLE IF EXISTS balance_adjustments, sync_receipts, transactions, imports, accounts, migrations, categories, web_sessions, login_limits, app_users, finance_owners, setup_codes; DROP FUNCTION IF EXISTS register_category(), ensure_owner()');
+  await db.query('DROP TABLE IF EXISTS sync_changes, sync_heads, balance_adjustments, sync_receipts, transactions, imports, accounts, migrations, categories, web_sessions, login_limits, app_users, finance_owners, setup_codes; DROP FUNCTION IF EXISTS record_sync_change(), register_category(), ensure_owner()');
   await db.end();
   server = spawn('node', ['dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
   for (let i = 0; i < 100; i++) {
@@ -450,7 +450,7 @@ test('estado de cuenta: saldo por línea, movimientos intermedios y copia local'
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   try {
-    const ledger = await vite.ssrLoadModule('/src/services/ledger.ts');
+    const ledger = await vite.ssrLoadModule('/src/core/sync/ledger.ts');
     globalThis.location ??= { origin: base };
     const copy = (await call('/api/sync')).body;
     for (const id of [a.id, b.id, bank.id, cash.id, usd.id])
@@ -471,6 +471,103 @@ test('estado de cuenta: saldo por línea, movimientos intermedios y copia local'
   }
 });
 
+test('History Mode solo sirve la interfaz para rutas de navegación', async () => {
+  for (const route of ['/', '/cuentas', '/cuentas/' + bank.id, '/movimientos?category=Comida&currency=GTQ', '/archivos/']) {
+    const page = await fetch(base + route);
+    assert.equal(page.status, 200, route);
+    assert.match(page.headers.get('content-type'), /text\/html/);
+    assert.match(await page.text(), /id="app"/);
+  }
+  for (const route of ['/api/accounts', '/api/sync', '/auth/me']) {
+    assert.equal((await fetch(base + route)).status, 401);
+  }
+  assert.equal((await call('/api/no-existe')).status, 404);
+  assert.equal((await call('/movimientos', { method: 'POST' })).status, 404);
+  assert.equal((await call('/assets/no-existe.js')).status, 404);
+});
+
+test('sincronización incremental: altas, cambios, bajas, reintentos y copia completa', async () => {
+  const vite = await createServer({
+    configFile: false, root: 'frontend', logLevel: 'error', appType: 'custom',
+    server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const { reconcile } = await vite.ssrLoadModule('/src/core/sync/reconcile.ts');
+    const { read, apply } = await vite.ssrLoadModule('/src/core/sync/ledger.ts');
+    const pull = async (cursor) => {
+      const r = await call('/api/sync' + (cursor ? '?since=' + cursor : ''));
+      assert.equal(r.status, 200);
+      return r.body;
+    };
+    globalThis.location ??= { origin: base };
+    let local = await pull();
+    assert.ok(local.cursor);
+    assert.equal((await call('/api/sync?since=bad')).status, 400);
+    assert.equal((await pull(crypto.randomUUID())).changed, undefined);
+    const empty = await pull(local.cursor);
+    assert.deepEqual(empty.transactions, []);
+    assert.equal(empty.cursor, local.cursor);
+    const account = (await call('/api/accounts', { method: 'POST', body: { name: 'Delta', type: 'bank' } })).body;
+    const data = { type: 'expense', date: '2026-12-05', accountId: account.id, amount: '1.25', category: 'Delta café' };
+    const movement = (await tx(data)).body;
+    const first = await pull(local.cursor);
+    assert.deepEqual(first.transactions.map(t => t.id), [movement.id]);
+    assert.deepEqual(first.accounts.map(a => a.id), [account.id]);
+    assert.deepEqual(first.categories.map(c => c.name), ['Delta café']);
+    local = reconcile(local, first, []);
+    const path = '/api/transactions/' + movement.id;
+    assert.equal((await call(path, { method: 'PUT', body: { ...data, amount: '2.01' } })).status, 200);
+    const delta = await pull(local.cursor);
+    assert.deepEqual(delta.transactions.map(t => t.amount), ['-2.01']);
+    assert.deepEqual(delta.accounts, []);
+    local = reconcile(local, delta, []);
+    const op = { ownerId: local.ownerId, opId: crypto.randomUUID(), resource: 'accounts',
+      id: account.id, method: 'PATCH', payload: { balance: '10.00', expectedBalance: '-2.01', reason: 'Revisión' } };
+    apply(local, op);
+    for (let i=0; i<2; i++)
+      assert.equal((await call('/api/sync', { method: 'POST', body: op })).status, 201);
+    const patch = await pull(local.cursor);
+    assert.equal(patch.adjustments.length, 1);
+    local = reconcile(local, patch, [op]);
+    assert.equal(local.adjustments.filter(a => a.accountId === account.id).length, 1);
+    assert.deepEqual(read(local, '/api/accounts'), (await call('/api/accounts')).body);
+    assert.deepEqual(read(local, '/api/dashboard?month=2026-12'), (await call('/api/dashboard?month=2026-12')).body);
+    assert.equal((await call(path, { method: 'DELETE' })).status, 204);
+    const deleted = await pull(local.cursor);
+    assert.deepEqual(deleted.changed.transactions, [movement.id]);
+    assert.deepEqual(deleted.transactions, []);
+    local = reconcile(local, deleted, []);
+    assert.deepEqual(read(local, '/api/accounts'), (await call('/api/accounts')).body);
+    assert.equal(local.transactions.some(t => t.id === movement.id), false);
+    const full = await pull();
+    const byId = (a,b) => a.id.localeCompare(b.id);
+    assert.deepEqual(local.transactions.sort(byId), full.transactions.sort(byId));
+    assert.throws(() => reconcile(local, { ...full, ownerId: 'otra' }, []));
+  } finally { await vite.close(); }
+});
+
+test('la sincronización registra la importación, el cambio de nombre y la reversión', async () => {
+  const before = (await call('/api/sync')).body;
+  const since = async cursor => (await call('/api/sync?since=' + cursor)).body;
+  const csv = 'fecha,tipo,cuenta,monto,categoria\n2026-12-09,gasto,Banco,15.55,Prueba incremental\n';
+  assert.equal((await upload(csv)).body.imported, 1);
+  const item = (await call('/api/csv/imports')).body[0];
+  const added = await since(before.cursor);
+  assert.equal(added.transactions.length, 1);
+  const { id, ...category } = added.categories[0];
+  const renamed = await call('/api/categories/' + id, {
+    method: 'PUT', body: { ...category, name: 'Cambio incremental' },
+  });
+  assert.equal(renamed.status, 200);
+  const change = await since(added.cursor);
+  assert.equal(change.transactions[0].category, 'Cambio incremental');
+  assert.equal(change.categories[0].id, id);
+  assert.equal((await call('/api/csv/imports/' + item.id, { method: 'DELETE' })).status, 200);
+  const removed = await since(change.cursor);
+  assert.deepEqual(removed.changed.transactions, [added.transactions[0].id]);
+  assert.deepEqual(removed.transactions, []);
+});
+
 test('separa dos usuarios, sus datos y sus permisos',async()=>{
  const credentials={username:'segunda',password:'otra-clave-de-pruebas'}
  const user=await call('/auth/users',{method:'POST',body:credentials})
@@ -485,6 +582,11 @@ test('separa dos usuarios, sus datos y sus permisos',async()=>{
  assert.equal((await other('/api/transactions')).body.total,0)
  assert.equal((await other(`/api/accounts/${bank.id}/statement`)).status,404)
  assert.equal((await other('/api/dashboard')).body.accounts.length,1)
+ const foreignCursor=(await call('/api/sync')).body.cursor
+ const isolated=(await other('/api/sync?since='+foreignCursor)).body
+ assert.equal(isolated.changed, undefined)
+ assert.equal(isolated.accounts.length,1)
+ assert.deepEqual(isolated.transactions,[])
  const own=(await other('/api/categories')).body
  assert.equal(own.length,9)
  assert.ok(own.some(c=>c.type==='expense'&&c.name==='Comida')&&own.some(c=>c.type==='income'&&c.name==='Salario'))

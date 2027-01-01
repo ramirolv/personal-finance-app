@@ -11,12 +11,12 @@ import {
   LogOut,
 } from '@lucide/vue';
 import { storeToRefs } from 'pinia';
-import { useAuth } from './stores/auth';
-import { useDrafts } from './stores/drafts';
-import { useUi } from './stores/ui';
-import { useSync } from './stores/sync';
-import { ApiError } from './services/api';
-import { Button } from './components/ui';
+import { useAuth } from './core/auth/auth';
+import { useDrafts } from './modules/editor/drafts';
+import { useUi } from './core/state/ui';
+import { useSync } from './core/sync/sync';
+import { ApiError } from './core/http/api';
+import { Button } from './shared/components/ui';
 
 const auth = useAuth(),
   drafts = useDrafts(),
@@ -26,9 +26,9 @@ const { profile, confirmDiscard } = storeToRefs(ui);
 const { local, sync } = useSync();
 const offline = toRef(local, 'offline');
 const { unlock, start, logoutSafe } = auth;
-const Profile = defineAsyncComponent(() => import('./components/Profile.vue'));
+const Profile = defineAsyncComponent(() => import('./core/auth/Profile.vue'));
 
-const Editor = defineAsyncComponent(() => import('./components/Editor.vue'));
+const Editor = defineAsyncComponent(() => import('./modules/editor/Editor.vue'));
 
 const links = [
   ['/', 'Resumen', House],

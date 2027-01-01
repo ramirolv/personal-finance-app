@@ -30,7 +30,7 @@ import {
 import { Repository } from 'typeorm';
 import { Account, Transaction, TX_TYPES } from '../db/entities.js';
 import { fromCents, isDate } from '../money.js';
-import { type TxInput, validateTx } from './rules.js';
+import { type TxInput, validateTx } from '../shared/transactions.js';
 
 export class TxDto {
   @IsOptional() type?: unknown;
