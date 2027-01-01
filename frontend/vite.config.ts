@@ -16,7 +16,7 @@ export default defineConfig({
     tailwind(),
     VitePWA({
       filename: 'service-worker.js',
-      injectRegister: 'script',
+      injectRegister: null,
       manifest: { ...manifest, display: 'standalone' },
       workbox: {
         inlineWorkboxRuntime: true,

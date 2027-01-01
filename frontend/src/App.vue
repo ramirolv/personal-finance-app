@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UpdateNotice from './core/UpdateNotice.vue';
 import { watch, toRef, defineAsyncComponent, onErrorCaptured } from 'vue';
 import {
   LoaderCircle,
@@ -58,6 +59,7 @@ watch(
 void start();
 </script>
 <template>
+  <UpdateNotice v-show="!drafts.editor && !ui.notice" />
   <p
     v-if="offline && !local.active && phase !== 'unlock'"
     role="status"
