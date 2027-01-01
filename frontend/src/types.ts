@@ -7,6 +7,7 @@ export const kinds = {
 };
 export const types = { expense: 'Gasto', income: 'Ingreso', transfer: 'Transferencia' };
 export interface Account {
+  logoUrl?: string;
   id: string;
   name: string;
   type: keyof typeof kinds;

@@ -4,7 +4,9 @@ import { usePages } from '../composables/usePages';
 import { api } from '../services/api';
 import type { Tx } from '../types';
 export const useTransactions = defineStore('transactions', () => {
-  const defaults = () => ({ q: '', accountId: '', type: '', from: '', to: '' });
+  const defaults = () => ({
+    q: '', accountId: '', type: '', category: '', currency: '', from: '', to: '',
+  });
   const filters = reactive(defaults());
   const { items, more, loading, error, load, cancel, ...pages } = usePages<Tx>(
     (cursor, limit) => {

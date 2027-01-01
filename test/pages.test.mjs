@@ -113,3 +113,42 @@ test('un borrado anterior no cancela una búsqueda nueva', async () => {
   await settle();
   assert.equal(ids().length, 25);
 });
+
+test('el detalle de gastos respeta la categoría exacta, moneda y período del resumen', async () => {
+  const { read } = await vite.ssrLoadModule('/src/services/ledger.ts');
+  globalThis.location ??= { origin: 'http://localhost' };
+  const base = { accountId: 'a', type: 'expense', date: '2025-12-10', category: 'Transporte', amount: '-100.00' };
+  const copy = {
+    accounts: [{ id: 'a', currency: 'GTQ' }, { id: 'b', currency: 'USD' }],
+    transactions: [
+      { ...base, id: '1' },
+      { ...base, id: '2', category: 'Transporte escolar' },
+      { ...base, id: '3', category: '', description: 'Transporte' },
+      { ...base, id: '4', accountId: 'b' },
+      { ...base, id: '5', date: '2025-11-30' },
+      { ...base, id: '6', type: 'income', amount: '100.00' },
+    ],
+  };
+  const ids = (category, dates = '&from=2025-12-01&to=2025-12-31') =>
+    read(copy, '/api/transactions?type=expense&currency=GTQ&category=' +
+      encodeURIComponent(category) + dates).items.map((t) => t.id);
+  assert.deepEqual(ids('Transporte'), ['1']);
+  assert.deepEqual(ids('Sin categoría'), ['3']);
+  assert.deepEqual(ids('Transporte', ''), ['1', '5']);
+});
+
+test('la copia local preserva el logo, rechaza enlaces inválidos y permite quitarlo', async () => {
+  const { apply } = await vite.ssrLoadModule('/src/services/ledger.ts');
+  const copy = { accounts: [], transactions: [], adjustments: [], settings: { currency: 'GTQ' } };
+  const change = (payload, method = 'PATCH') =>
+    apply(copy, { resource: 'accounts', id: 'a', method, payload });
+  const logoUrl = 'https://example.org/banco.png';
+  assert.equal(change({ name: 'Banco', type: 'bank', logoUrl }, 'POST').logoUrl, logoUrl);
+  assert.equal(change({ archived: true }).logoUrl, logoUrl);
+  for (const url of ['http://example.org/a', 'data:image/png,x', 'https://localhost/a',
+    'https://127.0.0.1/a', 'https://usuario:clave@example.org/a', 'no es un enlace']) {
+    assert.throws(() => change({ logoUrl: url }), /HTTPS/);
+  }
+  assert.equal(copy.accounts[0].logoUrl, logoUrl);
+  assert.equal(change({ logoUrl: '' }).logoUrl, undefined);
+});

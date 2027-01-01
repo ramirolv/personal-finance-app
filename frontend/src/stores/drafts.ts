@@ -30,6 +30,7 @@ function create(target: Target) {
     fields: {
       balance: account?.balance ?? '0',
       accountName: account?.name ?? '',
+      logoUrl: account?.logoUrl ?? '',
       reason: '',
       // Se escribe sin signo: el servidor lo pone según el tipo.
       amount: unsigned(tx?.amount ?? ''),
@@ -74,6 +75,7 @@ export const useDrafts = defineStore('drafts', () => {
   function restore() {
     const saved = sync.readDraft();
     if (saved) {
+      saved.fields.logoUrl ??= saved.kind === 'account' ? saved.item?.logoUrl ?? '' : '';
       saved.fields.amount = unsigned(saved.fields.amount);
       editor.value = saved;
       pristine = '';

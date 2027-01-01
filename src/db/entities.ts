@@ -18,6 +18,7 @@ export type TxType = (typeof TX_TYPES)[number];
 
 @Entity('accounts')
 export class Account {
+  @Column({ type: 'varchar', name: 'logo_url', length: 2048, nullable: true }) logoUrl: string | null;
   @Column({ type: 'uuid', name: 'owner_id' }) ownerId: string;
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar' }) name: string;

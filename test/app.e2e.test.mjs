@@ -90,6 +90,16 @@ test('crea cuentas y rechaza duplicadas o inválidas', async () => {
   assert.equal((await create({ name: 'X', type: 'bank', initialBalance: '1.234' })).status, 400);
 });
 
+test('logo opcional de cuenta: guardar, conservar, validar y quitar', async () => {
+  const path = '/api/accounts/' + bank.id;
+  const patch = (body) => call(path, { method: 'PATCH', body });
+  const logoUrl = 'https://example.org/logo.png';
+  assert.equal((await patch({ logoUrl })).body.logoUrl, logoUrl);
+  assert.equal((await patch({ name: bank.name })).body.logoUrl, logoUrl);
+  assert.equal((await patch({ logoUrl: 'http://example.org/x' })).status, 400);
+  assert.equal((await patch({ logoUrl: '' })).body.logoUrl, undefined);
+});
+
 test('ingresos, gastos y transferencias actualizan saldos sin errores de redondeo', async () => {
   await tx({ type: 'income', accountId: bank.id, amount: '0.10', category: 'Otros' });
   await tx({ type: 'income', accountId: bank.id, amount: '0.20' });
@@ -138,6 +148,11 @@ test('dashboard separa monedas y excluye transferencias', async () => {
   assert.equal(gtq.balance, '822.00');
   assert.deepEqual(gtq.categories, [{ category: 'Comida', total: '100.30' }]);
   assert.equal(gtq.trend.length, 6);
+  const query = '/api/transactions?type=expense&from=2026-12-01&to=2026-12-31&category=Comida';
+  const detail = (await call(query + '&currency=GTQ')).body;
+  assert.deepEqual(detail.items.map((t) => t.amount), ['-100.30']);
+  assert.equal((await call(query + '&currency=USD')).body.total, 0);
+  assert.equal((await call(query.replace('Comida', 'Com'))).body.total, 0);
   assert.equal((await call('/api/dashboard?month=2026-13')).status, 400);
 });
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountIcon from '../components/AccountIcon.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Scale } from '@lucide/vue';
@@ -71,6 +72,7 @@ const day = (date: string) =>
       <RouterLink to="/cuentas" aria-label="Volver a cuentas" class="back"
         ><ArrowLeft
       /></RouterLink>
+      <AccountIcon v-if="account" :url="account.logoUrl" :type="account.type" :size="32" />
       <h1>{{ account?.name ?? 'Estado de cuenta' }}</h1>
     </div>
     <div v-if="account" class="hero">

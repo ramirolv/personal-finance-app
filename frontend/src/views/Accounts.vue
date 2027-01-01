@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import AccountIcon from '../components/AccountIcon.vue';
 import { useDrafts } from '../stores/drafts';
 import { useSettings } from '../stores/settings';
 import DeleteButton from '../components/DeleteButton.vue';
 import { ref } from 'vue';
-import { CreditCard, Ellipsis, Plus, Wallet, X } from '@lucide/vue';
+import { Ellipsis, Plus, X } from '@lucide/vue';
 import { useAccounts } from '../stores/accounts';
 import { useFinance } from '../stores/finance';
 import { balanceText, money, kinds, tone, type Account } from '../types';
@@ -46,7 +47,7 @@ function edit(a: Account) {
       <p v-if="!accounts.accounts.length">Aún no tienes cuentas.</p>
       <div class="account" v-for="a in accounts.accounts" :key="a.id">
         <RouterLink :to="'/cuentas/' + a.id">
-          <span class="badge"><CreditCard v-if="a.type === 'credit'" /><Wallet v-else /></span>
+          <span class="badge"><AccountIcon :url="a.logoUrl" :type="a.type" /></span>
           <span class="name"
             ><b>{{ a.name }}</b
             ><small

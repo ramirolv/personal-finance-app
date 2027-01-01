@@ -96,6 +96,14 @@ async function restore(t: Tx) {
       <h1>Movimientos</h1>
     </div>
     <article class="panel">
+      <div v-if="filters.category" class="flex flex-wrap items-center gap-3 mb-3">
+        <RouterLink to="/">← Resumen</RouterLink>
+        <div class="grow">
+          <b>{{ filters.category }} · {{ filters.currency }}</b>
+          <small>Gastos · {{ filters.from || 'Inicio' }} – {{ filters.to || 'Sin límite' }}</small>
+        </div>
+        <button type="button" @click="transactions.reset()">Quitar filtros</button>
+      </div>
       <details>
         <summary>Filtrar movimientos</summary>
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 my-4">
@@ -107,7 +115,7 @@ async function restore(t: Tx) {
               ...Object.fromEntries(accountStore.accounts.map((a) => [a.id, a.name])),
             }"
           />
-          <PickField label="Tipo" v-model="filters.type" :options="{ '': 'Todos', ...types }" />
+          <PickField v-if="!filters.category" label="Tipo" v-model="filters.type" :options="{ '': 'Todos', ...types }" />
           <PickField label="Desde" mode="date" clearable v-model="filters.from" />
           <PickField label="Hasta" mode="date" clearable v-model="filters.to" />
           <label>Buscar<input type="search" maxlength="100" v-model="filters.q" /></label>

@@ -1,3 +1,4 @@
+import { validLogo } from '../../../src/logo';
 import { today, type Account, type Category, type Entry, type Statement, type Tx } from '../types';
 export interface Ledger {
   ownerId: string;
@@ -194,11 +195,18 @@ export function read(l: Ledger, path: string) {
     );
   if (pathname === '/api/categories') return l.categories;
   if (pathname === '/api/dashboard') return dashboard(l, q.get('month') || today().slice(0, 7));
+  const category = q.get('category');
+  const currency = q.get('currency');
+  const sources = currency
+    ? new Set(l.accounts.filter((a) => a.currency === currency).map((a) => a.id))
+    : null;
   const account = q.get('accountId'),
     term = q.get('q')?.toLowerCase() || '';
   const rows = l.transactions
     .filter(
       (t) =>
+        (!sources || sources.has(t.accountId)) &&
+        (!category || (t.type !== 'transfer' && (t.category || 'Sin categoría') === category)) &&
         (!account || t.accountId === account || t.destinationAccountId === account) &&
         (!q.get('type') || t.type === q.get('type')) &&
         t.date >= (q.get('from') || '') &&
@@ -288,10 +296,13 @@ export function apply(l: Ledger, op: Change) {
       for (const t of l.transactions) if (t.categoryId === id) t.category = name;
     } else {
       const current = balances(l).find((a) => a.id === id);
+      const logoUrl = p.logoUrl?.trim() ?? current?.logoUrl;
+      if (logoUrl && !validLogo(logoUrl)) throw Error('Usa un enlace HTTPS público para el logo.');
       const initialBalance = current?.initialBalance ?? amount(p.initialBalance || '0');
       row = {
         id,
         name,
+        ...(logoUrl ? { logoUrl } : {}),
         type: (p.type || current?.type) as Account['type'],
         currency: current?.currency || p.currency || l.settings.currency,
         initialBalance,

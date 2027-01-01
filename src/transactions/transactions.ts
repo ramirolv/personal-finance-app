@@ -45,6 +45,8 @@ export class TxDto {
 }
 
 export class TxQueryDto {
+  @IsOptional() @IsString() @MaxLength(60) category?: string;
+  @IsOptional() @Matches(/^[A-Z]{3}$/) currency?: string;
   @IsOptional() @IsString() @MaxLength(180) cursor?: string;
   @IsOptional() @IsUUID() accountId?: string;
   @IsOptional() @IsIn(TX_TYPES) type?: string;
@@ -85,6 +87,15 @@ export class TransactionsService {
     const query = this.txs.createQueryBuilder('t').where('t.ownerId = :owner', { owner: owner() });
     if (f.accountId)
       query.andWhere('(t.accountId = :a OR t.destinationAccountId = :a)', { a: f.accountId });
+    if (f.category)
+      query.andWhere("t.type <> 'transfer' AND COALESCE(NULLIF(t.category, ''), 'Sin categoría') = :category", {
+        category: f.category,
+      });
+    if (f.currency)
+      query.andWhere(
+        't.accountId IN (SELECT id FROM accounts WHERE owner_id = :owner AND currency = :currency)',
+        { currency: f.currency },
+      );
     if (f.type) query.andWhere('t.type = :type', { type: f.type });
     if (f.from) query.andWhere('t.date >= :from', { from: f.from });
     if (f.to) query.andWhere('t.date <= :to', { to: f.to });

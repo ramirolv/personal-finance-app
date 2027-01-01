@@ -1,3 +1,4 @@
+import { validLogo } from '../logo.js';
 import { owner } from '../identity.js';
 import {
   BadRequestException,
@@ -38,7 +39,16 @@ import { businessDate, businessZone, currencies, fromCents, isDate, toCents } fr
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const defined = (_: object, value: unknown) => value !== undefined;
 
-export class CreateAccountDto {
+class AccountLogoDto {
+  @ValidateIf(defined) @Transform(trim) @IsString() @MaxLength(2048) logoUrl?: string;
+}
+
+function parseLogo(value = '') {
+  if (!validLogo(value)) throw new BadRequestException('Usa un enlace HTTPS público para el logo.');
+  return value || null;
+}
+
+export class CreateAccountDto extends AccountLogoDto {
   @Transform(trim) @IsString() @Length(1, 80) name: string;
   @IsIn(ACCOUNT_TYPES) type: AccountType;
   @ValidateIf(defined)
@@ -47,7 +57,7 @@ export class CreateAccountDto {
   @IsOptional() initialBalance?: string | number;
 }
 
-export class UpdateAccountDto {
+export class UpdateAccountDto extends AccountLogoDto {
   @ValidateIf(defined) @Transform(trim) @IsString() @Length(1, 80) name?: string;
   @ValidateIf(defined) @IsIn(ACCOUNT_TYPES) type?: AccountType;
   @ValidateIf(defined) balance?: string | number;
@@ -80,6 +90,7 @@ const ENTRIES = `
   FROM balance_adjustments WHERE owner_id=$1`;
 
 export interface AccountView {
+  logoUrl?: string;
   id: string;
   name: string;
   type: AccountType;
@@ -115,7 +126,7 @@ export class AccountsService {
   ): Promise<AccountView[]> {
     const rows: any[] = await manager.query(
       `
-      SELECT a.id, a.name, a.type, a.currency, a.initial_balance, a.archived,
+      SELECT a.id, a.name, a.logo_url, a.type, a.currency, a.initial_balance, a.archived,
              a.initial_balance + COALESCE(m.total, 0) AS balance
       FROM accounts a
       LEFT JOIN (
@@ -128,6 +139,7 @@ export class AccountsService {
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
+      ...(r.logo_url ? { logoUrl: r.logo_url } : {}),
       type: r.type,
       currency: r.currency,
       archived: r.archived,
@@ -185,23 +197,19 @@ export class AccountsService {
   }
 
   async create(dto: CreateAccountDto, id?: string) {
+    const data = {
+      ownerId: owner(),
+      name: dto.name,
+      type: dto.type,
+      logoUrl: parseLogo(dto.logoUrl),
+      currency: dto.currency ?? this.defaultCurrency,
+      initialBalance: parseBalance(dto.initialBalance ?? 0),
+    };
     if (id) {
-      await this.accounts.insert({ ownerId: owner(), id, name: dto.name, type: dto.type,
-        currency: dto.currency ?? this.defaultCurrency, initialBalance: parseBalance(dto.initialBalance ?? 0)
-      }).catch(duplicateName);
+      await this.accounts.insert({ ...data, id }).catch(duplicateName);
       return this.view(id);
     }
-    const saved = await this.accounts
-      .save(
-        this.accounts.create({
-          ownerId: owner(),
-          name: dto.name,
-          type: dto.type,
-          currency: dto.currency ?? this.defaultCurrency,
-          initialBalance: parseBalance(dto.initialBalance ?? 0),
-        }),
-      )
-      .catch(duplicateName);
+    const saved = await this.accounts.save(this.accounts.create(data)).catch(duplicateName);
     return this.view(saved.id);
   }
 
@@ -212,6 +220,7 @@ export class AccountsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!account) throw new NotFoundException('Cuenta no encontrada');
+      if (dto.logoUrl !== undefined) account.logoUrl = parseLogo(dto.logoUrl);
       if (dto.name !== undefined) account.name = dto.name;
       if (dto.type !== undefined) account.type = dto.type;
       if (dto.archived !== undefined) account.archived = dto.archived;

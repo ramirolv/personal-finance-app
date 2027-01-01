@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { validLogo } from '../../../src/logo';
+import AccountIcon from '../components/AccountIcon.vue';
 import PickField from '../components/PickField.vue';
 import Segmented from './Segmented.vue';
 import { useEditor } from '../composables/useEditor';
@@ -24,6 +26,7 @@ const { editor } = defineProps<{ editor: Draft }>();
 const {
   balance,
   accountName,
+  logoUrl,
   reason,
   amount,
   description,
@@ -45,6 +48,7 @@ const {
   accountLabels,
   fx,
 } = useEditor(editor);
+const preview = ref(logoUrl.value);
 const dialog = ref<HTMLDialogElement>(),
   leaving = ref<HTMLDialogElement>(),
   busy = ref(false),
@@ -63,6 +67,10 @@ async function save(event: Event) {
   if (busy.value) return;
   if (editor.kind === 'tx' && transfer.value && !to.value) {
     error.value = 'Elige a qué cuenta pasas el dinero.';
+    return;
+  }
+  if (editor.kind === 'account' && !validLogo(logoUrl.value.trim())) {
+    error.value = 'Usa un enlace HTTPS público para el logo.';
     return;
   }
   busy.value = true;
@@ -115,6 +123,21 @@ async function save(event: Event) {
           >Nombre<input name="name" v-model="accountName" maxlength="80" required autofocus
         /></label>
         <PickField label="Tipo" name="type" v-model="accountType" :options="kinds" />
+        <div class="flex items-center gap-3">
+          <span class="badge"><AccountIcon :url="preview" :type="accountType" /></span>
+          <label class="grow min-w-0">
+            Logo de la cuenta (opcional)
+            <input
+              type="url"
+              name="logoUrl"
+              v-model.trim="logoUrl"
+              maxlength="2048"
+              placeholder="https://banco.com/logo.png"
+              @change="preview = logoUrl"
+            />
+          </label>
+        </div>
+        <small>Enlace público directo a la imagen. Déjalo vacío para usar el icono predeterminado.</small>
         <PickField
           label="Moneda"
           name="currency"
