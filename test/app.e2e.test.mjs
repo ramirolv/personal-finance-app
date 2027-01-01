@@ -248,7 +248,7 @@ test('Excel: plantilla con listas propias e importación de .xlsx', async () => 
   assert.equal((await upload(book(template), '?dryRun=true')).status, 400);
 
   // Como lo guarda Excel: textos compartidos, fechas y montos numéricos, filas vacías.
-  const shared = ['gasto', 'Efectivo', 'Comida', 'transferencia', 'Banco', '25/12/2026', 'Q1,234.50'];
+  const shared = ['gasto', 'Efectivo', 'Comida', 'transferencia', 'Banco', '25/12/2026', 'Q1,234.50', 'ingreso'];
   const filled = (rows, extra = {}) => book({
     ...template,
     'xl/worksheets/sheet1.xml': strToU8(part('xl/worksheets/sheet1.xml').replace('</sheetData>', rows + '</sheetData>')),
@@ -263,6 +263,12 @@ test('Excel: plantilla con listas propias e importación de .xlsx', async () => 
     '<row r="3"><c r="A3" s="3"/></row>' +
     `<row r="5">${s('A5', 5)}${s('B5', 3)}${s('C5', 4)}${s('D5', 1)}<c r="E5"><f>5*2</f><v>10</v></c></row>` +
     `<row r="6">${n('A6', 46381.75)}${s('B6', 0)}${s('C6', 4)}${s('E6', 6)}</row>`;
+  const rounded = filled(
+    `<row r="2">${n('A2', 46381)}${s('B2', 7)}${s('C2', 1)}${n('E2', '-1.005')}</row>` +
+    `<row r="3">${n('A3', 46381)}${s('B3', 3)}${s('C3', 4)}${s('D3', 1)}${n('E3', '-9.9999')}${n('F3', '-10.004')}</row>`,
+  );
+  const preview = (await upload(rounded, '?dryRun=true')).body;
+  assert.deepEqual(preview.items.map((i) => i.amount), ['1.01', '-10.00']);
   const ok = (await upload(filled(rows), '?dryRun=true')).body;
   assert.deepEqual(
     ok.items.map((i) => [i.row, i.date, i.type, i.account, i.destination, i.amount, i.category, i.description]),

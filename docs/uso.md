@@ -39,7 +39,11 @@ fecha,tipo,cuenta,cuenta_destino,monto,monto_destino,categoria,descripcion
 - Delimitador `,`, `;` o tabulador, en UTF-8 o Windows-1252 (el CSV normal de Excel).
 - Fechas `AAAA-MM-DD` o `día/mes/año`. Una fecha mes/día como `12/25/2026` se rechaza.
 - Montos con separador de miles, símbolo o coma decimal: `1,234.50`, `Q45.50`, `45,50`.
-  `1.234` se rechaza porque puede ser miles o decimales.
+  En CSV se rechaza `1.234` porque puede indicar miles o decimales.
+- En XLSX, Monto y Monto destino se importan en valor absoluto y se redondean a centavos
+  antes de aplicar el signo según el tipo. Por ejemplo, `-12.345` queda en `12.35` para un
+  ingreso y `-12.35` para un gasto. Si resulta cero, se rechaza. No se convierten monedas.
+  Usa celdas numéricas para evitar confundir separadores de miles y decimales.
 - También se importa `.xlsx`: la hoja «Movimientos» o, si no existe, la primera, con las mismas
   columnas. No se aceptan `.xls` ni libros con contraseña.
 - La plantilla de Archivos es un `.xlsx` con listas de tus cuentas y categorías activas. Las hojas

@@ -1,4 +1,4 @@
-import { isDate } from '../money.js';
+import { fromCents, isDate } from '../money.js';
 
 /** Compara nombres sin distinguir mayúsculas, acentos ni espacios repetidos. */
 export const fold = (value: string) =>
@@ -28,7 +28,7 @@ export function readDate(value: string): { date: string; ambiguous: boolean } | 
 }
 
 /** "Q1,234.50", "1.234,50", "(45.50)" -> "1234.50", "1234.50", "-45.50". Null si no es claro. */
-export function readAmount(value: string): string | null {
+export function readAmount(value: string, excel = false): string | null {
   let text = value.replace(/[\s\u00a0\u202f]/g, '').replace('\u2212', '-');
   let sign = '';
   const wrapped = /^\((.+)\)$/.exec(text);
@@ -39,21 +39,31 @@ export function readAmount(value: string): string | null {
   if (!parts) return null;
   const signs = sign + parts[1] + parts[2];
   if (signs.length > 1) return null;
+  const prefix = excel ? '' : signs;
   const digits = parts[3];
   const last = Math.max(digits.lastIndexOf(','), digits.lastIndexOf('.'));
-  if (last < 0) return signs + digits;
+  if (last < 0) return prefix + digits;
   const mark = digits[last];
   const other = mark === ',' ? '.' : ',';
   const grouped = (text: string, separator: string) =>
     new RegExp(`^[1-9]\\d{0,2}(?:\\${separator}\\d{3})+$`).test(text);
   // Con una sola clase de separador y grupos de tres, "1,234" son miles. "1.234" es dudoso.
-  if (!digits.includes(other) && grouped(digits, mark)) {
+  if (
+    !(excel && mark === '.' && digits.indexOf(mark) === last) &&
+    !digits.includes(other) &&
+    grouped(digits, mark)
+  ) {
     if (mark === '.' && digits.split('.').length === 2) return null;
-    return signs + digits.replaceAll(mark, '');
+    return prefix + digits.replaceAll(mark, '');
   }
   const whole = digits.slice(0, last);
   const decimals = digits.slice(last + 1);
-  if (!/^\d{1,2}$/.test(decimals)) return null;
+  if (!decimals || (!excel && decimals.length > 2)) return null;
   if (!/^\d+$/.test(whole) && !grouped(whole, other)) return null;
-  return `${signs}${whole.replaceAll(other, '')}.${decimals}`;
+  const units = whole.replaceAll(other, '');
+  if (!excel) return `${prefix}${units}.${decimals}`;
+  if (units.length > 10) return null;
+  // Redondea la magnitud en centavos sin convertir la fracción a punto flotante.
+  const cents = Number(decimals.slice(0, 2).padEnd(2, '0')) + (decimals[2] >= '5' ? 1 : 0);
+  return fromCents(Number(units) * 100 + cents);
 }

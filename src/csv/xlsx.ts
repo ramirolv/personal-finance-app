@@ -178,7 +178,15 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
 
 // Índices de cellXfs en styles.xml
-const STYLE = { text: 0, required: 1, optional: 2, date: 3, money: 4, title: 5, wrap: 6 };
+const STYLE = {
+  text: 0,
+  required: 1,
+  optional: 2,
+  date: 3,
+  money: 4,
+  title: 5,
+  wrap: 6,
+};
 const styles = `${HEAD}<styleSheet xmlns="${MAIN}">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>
 <fonts count="3"><font><sz val="12"/><name val="Calibri"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font></fonts>
@@ -314,14 +322,14 @@ export function buildTemplate({ accounts, expense, income }: TemplateData): Buff
       error: 'Elige una de tus cuentas de la lista.',
     }),
     rule('E', 'decimal', ['0'], {
-      operator: 'greaterThan',
-      prompt: 'Escribe el monto sin signo, por ejemplo 45.50.',
-      error: 'Escribe un número mayor que cero.',
+      operator: 'notEqual',
+      prompt: 'Se usa el valor absoluto redondeado a dos decimales. El tipo determina el signo.',
+      error: 'Escribe un número distinto de cero.',
     }),
     rule('F', 'decimal', ['0'], {
-      operator: 'greaterThan',
+      operator: 'notEqual',
       prompt: 'Solo si las dos cuentas tienen monedas distintas: cuánto llegó.',
-      error: 'Escribe un número mayor que cero.',
+      error: 'Escribe un número distinto de cero.',
     }),
     rule('G', 'list', ['IF($B2="ingreso",categorias_ingreso,categorias_gasto)'], {
       soft: true,

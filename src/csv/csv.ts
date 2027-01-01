@@ -86,6 +86,7 @@ function finder<T extends { name: string }>(items: T[]) {
   };
 }
 interface Row {
+  excel?: boolean;
   line: number;
   values: Record<string, string>;
 }
@@ -120,7 +121,9 @@ export class CsvService {
       .where('t.ownerId=:owner', { owner: owner() });
     // Una transferencia pertenece a sus dos cuentas.
     if (accountId)
-      query.andWhere('(t.accountId=:a OR t.destinationAccountId=:a)', { a: accountId });
+      query.andWhere('(t.accountId=:a OR t.destinationAccountId=:a)', {
+        a: accountId,
+      });
     if (from) query.andWhere('t.date>=:from', { from });
     if (to) query.andWhere('t.date<=:to', { to });
     const txs = await query
@@ -160,7 +163,11 @@ export class CsvService {
       [owner()],
     );
     const names = (type: string) => categories.filter((c) => c.type === type).map((c) => c.name);
-    return buildTemplate({ accounts, expense: names('expense'), income: names('income') });
+    return buildTemplate({
+      accounts,
+      expense: names('expense'),
+      income: names('income'),
+    });
   }
 
   /**
@@ -185,7 +192,7 @@ export class CsvService {
       const errors: { row: number; errors: string[] }[] = [];
       const pending: Array<TxData & { row: number }> = [];
       let dayFirst = false;
-      for (const { line, values: r } of records) {
+      for (const { line, values: r, excel } of records) {
         if (!COLUMNS.some((k) => r[k])) continue;
         const text = (key: string) => r[key] ?? '';
         const type = TYPE_FROM[fold(text('tipo'))];
@@ -196,9 +203,9 @@ export class CsvService {
             date: date?.date,
             accountId: lookup(text('cuenta')),
             destinationAccountId: lookup(text('cuenta_destino')),
-            amount: readAmount(text('monto')) ?? '',
+            amount: readAmount(text('monto'), excel) ?? '',
             destinationAmount: text('monto_destino')
-              ? (readAmount(text('monto_destino')) ?? 'inválido')
+              ? (readAmount(text('monto_destino'), excel) ?? 'inválido')
               : '',
             category: text('categoria'),
             description: text('descripcion'),
@@ -206,7 +213,10 @@ export class CsvService {
           byId,
         );
         if (!data) {
-          errors.push({ row: line, errors: found.map((e) => this.explain(e, text)) });
+          errors.push({
+            row: line,
+            errors: found.map((e) => this.explain(e, text)),
+          });
           continue;
         }
         dayFirst ||= !!date?.ambiguous;
@@ -333,7 +343,10 @@ export class CsvService {
         [owner(), id],
       );
       if (!found) throw new NotFoundException('Esta importación ya no existe');
-      const { affected } = await manager.delete(Transaction, { ownerId: owner(), importId: id });
+      const { affected } = await manager.delete(Transaction, {
+        ownerId: owner(),
+        importId: id,
+      });
       // Una categoría renombrada, archivada o personalizada ya es de la persona: se conserva.
       await manager.query(
         `DELETE FROM categories c USING jsonb_to_recordset($2::jsonb) AS n(id uuid,name text)
@@ -403,14 +416,15 @@ export class CsvService {
       for (const [i, cell] of cells) {
         const key = columns.get(i);
         if (!key) continue;
-        values[key] = !cell.number
-          ? cell.text
-          : key === 'fecha'
-            ? serialDate(Number(cell.text), sheet.dayOffset)
-            : // Excel guarda 0.1+0.2 como 0.30000000000000004.
-              String(Number(Number(cell.text).toPrecision(15)));
+        values[key] =
+          !cell.number || ((key === 'monto' || key === 'monto_destino') && !/[eE]/.test(cell.text))
+            ? cell.text
+            : key === 'fecha'
+              ? serialDate(Number(cell.text), sheet.dayOffset)
+              : // Excel guarda 0.1+0.2 como 0.30000000000000004.
+                String(Number(Number(cell.text).toPrecision(15)));
       }
-      return { line, values };
+      return { line, values, excel: true };
     });
   }
 
@@ -483,7 +497,11 @@ export class CsvController {
   }
 
   @Post('import')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
   import(
     @UploadedFile() file: Express.Multer.File | undefined,
     @Query('dryRun') dryRun?: string,
