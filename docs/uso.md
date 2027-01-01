@@ -2,6 +2,17 @@
 
 [← Volver al README](../README.md)
 
+## Explorar el resumen
+
+Elige mes y moneda. Pulsa el total de ingresos o gastos para ver el desglose.
+Cada gráfico muestra el total y la proporción de cada categoría. Toca un segmento
+o elige su fila para abrir los movimientos del mismo tipo, período y moneda.
+Las transferencias entre cuentas no se incluyen. «Sin categoría» agrupa los movimientos
+que no tienen una categoría asignada.
+
+En «Últimos 6 meses», «Comparar» muestra ingresos y gastos. «Neto» muestra la diferencia.
+Abre «Ver tabla» para consultar los importes exactos o elegir otro mes.
+
 ## Cuentas y saldos
 
 - Montos en centavos enteros; máximo 2 decimales.

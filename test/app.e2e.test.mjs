@@ -147,6 +147,11 @@ test('dashboard separa monedas y excluye transferencias', async () => {
   assert.equal(gtq.expense, '100.30');
   assert.equal(gtq.balance, '822.00');
   assert.deepEqual(gtq.categories, [{ category: 'Comida', total: '100.30' }]);
+  assert.deepEqual(gtq.incomeCategories, [
+    { category: 'Sin categoría', total: '0.20' }, { category: 'Otros', total: '0.10' },
+  ]);
+  const income = await call('/api/transactions?type=income&category=Otros&currency=GTQ&from=2026-12-01&to=2026-12-31');
+  assert.deepEqual(income.body.items.map(t => t.amount), ['0.10']);
   assert.equal(gtq.trend.length, 6);
   const query = '/api/transactions?type=expense&from=2026-12-01&to=2026-12-31&category=Comida';
   const detail = (await call(query + '&currency=GTQ')).body;

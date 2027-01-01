@@ -2,6 +2,7 @@
 import AccountIcon from './AccountIcon.vue';
 import { useDrafts } from '../editor/drafts';
 import { useSettings } from '../../core/state/settings';
+import ViewState from '../../shared/components/ViewState.vue';
 import DeleteButton from '../../shared/components/DeleteButton.vue';
 import { ref } from 'vue';
 import { Ellipsis, Plus, X } from '@lucide/vue';
@@ -44,7 +45,7 @@ function edit(a: Account) {
       <button class="add ml-auto" @click="drafts.account()"><Plus />Cuenta</button>
     </div>
     <article class="panel">
-      <p v-if="!accounts.accounts.length">Aún no tienes cuentas.</p>
+      <ViewState v-if="!accounts.accounts.length" message="Aún no tienes cuentas." />
       <div class="account" v-for="a in accounts.accounts" :key="a.id">
         <RouterLink :to="'/cuentas/' + a.id">
           <span class="badge"><AccountIcon :url="a.logoUrl" :type="a.type" /></span>

@@ -133,17 +133,17 @@ function dashboard(l: Ledger, month: string) {
   const period = summaryPeriod(month, today());
   const units = new Map(l.accounts.map((a) => [a.id, a.currency]));
   const flows = [];
-  const spending = [];
+  const breakdown = [];
   for (const t of l.transactions) {
     if (t.type === 'transfer' || t.date > period.cutoff || t.date < period.months[0] + '-01')
       continue;
     const currency = units.get(t.accountId)!;
     const total = Math.abs(cents(t.amount));
     flows.push({ currency, month: t.date.slice(0, 7), type: t.type, total });
-    if (t.type === 'expense' && t.date.startsWith(month))
-      spending.push({ currency, category: t.category ?? '', total });
+    if (t.date.startsWith(month))
+      breakdown.push({ type: t.type, currency, category: t.category ?? '', total });
   }
-  return summarize(period, balances(l, period.cutoff), flows, spending);
+  return summarize(period, balances(l, period.cutoff), flows, breakdown);
 }
 export function read(l: Ledger, path: string) {
   const { pathname, searchParams: q } = new URL(path, location.origin);

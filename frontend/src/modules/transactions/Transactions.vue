@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
-import { expenseFilters } from './expenseRoute';
+import { categoryFilters } from './categoryRoute';
+import ViewState from '../../shared/components/ViewState.vue';
 import { useDrafts } from '../editor/drafts';
 import { useCategories } from '../categories/categories';
 import { useAccounts } from '../accounts/accounts';
 import PickField from '../../shared/components/PickField.vue';
 import DeleteButton from '../../shared/components/DeleteButton.vue';
-import { useInfiniteScroll } from '../../shared/composables/useInfiniteScroll';
+import ListFooter from '../../shared/components/ListFooter.vue';
 import { onUnmounted, watch, computed, ref } from 'vue';
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, ChevronDown } from '@lucide/vue';
-import { icons as categoryIcons } from '../categories/categoryIcons';
+import { ChevronDown } from '@lucide/vue';
+import CategoryBadge from '../categories/CategoryBadge.vue';
 import { storeToRefs } from 'pinia';
 import { useTransactions } from './transactions';
 import { useFinance } from '../../core/state/finance';
@@ -26,7 +27,7 @@ const transactions = useTransactions();
 const { items, more, loading, error } = storeToRefs(transactions);
 const { filters, load } = transactions;
 const accounts = computed(() => new Map(accountStore.accounts.map((a) => [a.id, a])));
-const icons = { income: ArrowDownLeft, expense: ArrowUpRight, transfer: ArrowLeftRight };
+
 const categories = computed(() => new Map(categoryStore.categories.map((c) => [c.id, c])));
 const category = (t: Tx) => categories.value.get(t.categoryId ?? '');
 const route = useRoute();
@@ -34,7 +35,7 @@ watch(
   () => route.query,
   (query) => {
     if (route.path !== '/movimientos') return;
-    const selected = expenseFilters(query);
+    const selected = categoryFilters(query);
     if (!selected) {
       if (filters.category) transactions.reset();
       return;
@@ -49,7 +50,7 @@ watch(
 watch(filters, transactions.refresh, { immediate: true, deep: true });
 watch(() => store.revision, transactions.update);
 onUnmounted(transactions.cancel);
-const sentinel = useInfiniteScroll(load);
+
 function week(date: string) {
   const monday = new Date(date + 'T12:00:00');
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -119,7 +120,7 @@ async function restore(t: Tx) {
         <RouterLink to="/">← Resumen</RouterLink>
         <div class="grow">
           <b>{{ filters.category }} · {{ filters.currency }}</b>
-          <small>Gastos · {{ filters.from || 'Inicio' }} – {{ filters.to || 'Sin límite' }}</small>
+          <small>{{ filters.type === 'income' ? 'Ingresos' : 'Gastos' }} · {{ filters.from || 'Inicio' }} – {{ filters.to || 'Sin límite' }}</small>
         </div>
         <RouterLink to="/movimientos" replace>Quitar filtros</RouterLink>
       </div>
@@ -155,9 +156,7 @@ async function restore(t: Tx) {
         <h2 class="week">Semana del {{ start }}</h2>
         <details v-for="t in rows" :key="t.id" class="entry">
           <summary>
-            <span class="badge" :style="{ background: category(t)?.color }"
-              ><component :is="categoryIcons[category(t)?.icon ?? ''] ?? icons[t.type]"
-            /></span>
+            <CategoryBadge :category="category(t)" :kind="t.type" />
             <span
               ><b>{{ t.category || types[t.type] }}</b>
               <small
@@ -198,13 +197,10 @@ async function restore(t: Tx) {
           </div>
         </details>
       </div>
-      <p v-if="error" role="alert">
-        {{ error }}
-        <button v-if="!filters.to || filters.from <= filters.to" @click="load">Reintentar</button>
-      </p>
-      <p v-else-if="loading" role="status">Cargando movimientos…</p>
-      <button v-else-if="more" ref="sentinel" class="w-full" @click="load">Cargar más</button>
-      <p v-else-if="!items.length">Sin movimientos</p>
+      <ListFooter :error="error" :loading="loading" :more="more" message="Cargando movimientos…"
+        :retry="!filters.to || filters.from <= filters.to" @load="load">
+        <ViewState v-if="!items.length" message="Sin movimientos para esta selección." />
+      </ListFooter>
     </article>
   </section>
 </template>

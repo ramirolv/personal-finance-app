@@ -92,6 +92,7 @@ export interface Summary {
   net: string;
   trend: { month: string; income: string; expense: string }[];
   categories: { category: string; total: string }[];
+  incomeCategories: { category: string; total: string }[];
 }
 export const money = (value: string, currency = 'GTQ') =>
   new Intl.NumberFormat('es-GT', { style: 'currency', currency }).format(Number(value));

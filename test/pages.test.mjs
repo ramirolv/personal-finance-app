@@ -132,6 +132,12 @@ test('el detalle de gastos respeta la categoría exacta, moneda y período del r
   const ids = (category, dates = '&from=2025-12-01&to=2025-12-31') =>
     read(copy, '/api/transactions?type=expense&currency=GTQ&category=' +
       encodeURIComponent(category) + dates).items.map((t) => t.id);
+  copy.adjustments = [];
+  copy.accounts.forEach(a => { a.initialBalance = '0.00'; });
+  const report = read(copy, '/api/dashboard?month=2025-12').currencies.find(c => c.currency === 'GTQ');
+  assert.deepEqual(report.incomeCategories, [{category:'Transporte',total:'100.00'}]);
+  assert.equal(report.expense, '300.00');
+  assert.deepEqual(read(copy, '/api/transactions?type=income&currency=GTQ&category=Transporte').items.map(t=>t.id), ['6']);
   assert.deepEqual(ids('Transporte'), ['1']);
   assert.deepEqual(ids('Sin categoría'), ['3']);
   assert.deepEqual(ids('Transporte', ''), ['1', '5']);
@@ -155,18 +161,22 @@ test('la copia local preserva el logo, rechaza enlaces inválidos y permite quit
 
 test('el enlace de Resumen permite reconstruir el filtro sin estado previo', async () => {
   const { createRouter, createMemoryHistory } = await import('vue-router');
-  const { expenseRoute, expenseFilters } = await vite.ssrLoadModule('/src/modules/transactions/expenseRoute.ts');
+  const { categoryRoute, categoryFilters } = await vite.ssrLoadModule('/src/modules/transactions/categoryRoute.ts');
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/movimientos', component: {} }],
   });
   for (const category of ['Transporte & viajes', 'Sin categoría', 'Café + pan #1']) {
-    const url = router.resolve(expenseRoute(category, 'USD', '2026-12-20')).fullPath;
-    assert.deepEqual(expenseFilters(router.resolve(url).query), {
+    const url = router.resolve(categoryRoute(category, 'USD', '2026-12-20', 'expense')).fullPath;
+    assert.deepEqual(categoryFilters(router.resolve(url).query), {
       category, currency: 'USD', type: 'expense', from: '2026-12-01', to: '2026-12-20',
     });
   }
-  assert.equal(expenseFilters(router.resolve('/movimientos').query), null);
+  const link = categoryRoute('Salario', 'GTQ', '2026-12-20', 'income');
+  assert.equal(categoryFilters(router.resolve(link).query).type, 'income');
+  assert.equal(categoryFilters({ ...link.query, type: undefined }).type, 'expense');
+  assert.equal(categoryFilters({ ...link.query, type: 'transfer' }), null);
+  assert.equal(categoryFilters(router.resolve('/movimientos').query), null);
 });
 
 test('las rutas antiguas migran con filtros sin tomar rutas externas ni de API', async () => {

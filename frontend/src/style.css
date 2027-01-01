@@ -176,7 +176,7 @@ nav {
 nav a {
   flex-direction: column;
   /* El límite evita que los nombres se corten en pantallas angostas. */
-  font-size: min(0.875rem, 3.5vw);
+  font-size: min(0.875rem, 3.12vw);
   white-space: nowrap;
   gap: 4px;
   color: var(--hint);
@@ -310,37 +310,6 @@ section {
 .actions {
   grid-column: 2/-1;
   gap: 16px;
-}
-.bars {
-  display: flex;
-  height: 150px;
-  align-items: end;
-  justify-content: center;
-  gap: 4px;
-  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 37px);
-}
-.bars i {
-  width: 35%;
-  max-width: 22px;
-  background: #008672;
-  border-radius: 5px 5px 0 0;
-  transform-origin: bottom;
-}
-.bars i + i {
-  background: #da6944;
-}
-.meter {
-  height: 10px;
-  margin-top: 6px;
-  background: var(--page);
-  border-radius: 5px;
-  overflow: hidden;
-}
-.meter i {
-  display: block;
-  min-width: 4px;
-  height: 100%;
-  border-radius: 5px;
 }
 summary {
   padding: 10px 0;
@@ -508,11 +477,6 @@ dialog button[aria-label]:not(.pick-trigger) {
       transform: translateY(36px);
     }
   }
-  @keyframes grow {
-    from {
-      transform: scaleY(0);
-    }
-  }
   section,
   .access form,
   .toast {
@@ -520,9 +484,6 @@ dialog button[aria-label]:not(.pick-trigger) {
   }
   dialog[open] {
     animation: rise 0.25s ease-out;
-  }
-  .bars i {
-    animation: grow 0.4s ease-out;
   }
   button,
   a {

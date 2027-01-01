@@ -11,14 +11,19 @@ export function summaryPeriod(month: string, today: string) {
 
 type Balance = { currency: string; balance: string; archived: boolean };
 type Flow = { currency: string; month: string; type: string; total: number | string };
-type Spending = { currency: string; category: string; total: number | string };
+type Breakdown = {
+  type: 'income' | 'expense';
+  currency: string;
+  category: string;
+  total: number | string;
+};
 
 // PostgreSQL entrega sumas agrupadas; la copia local aporta movimientos en centavos.
 export function summarize<T extends Balance>(
   { month, months, cutoff }: ReturnType<typeof summaryPeriod>,
   all: T[],
   flows: Flow[],
-  spending: Spending[],
+  breakdown: Breakdown[],
 ) {
   const accounts = all.filter((a) => !a.archived);
   const units = new Set([...accounts.map((a) => a.currency), ...flows.map((f) => f.currency)]);
@@ -31,14 +36,19 @@ export function summarize<T extends Balance>(
   }
   for (const f of flows) add(f.currency + f.month + f.type, Number(f.total));
   const grouped = new Map<string, Map<string, number>>();
-  for (const row of spending) {
-    const names = grouped.get(row.currency) ?? new Map<string, number>();
+  for (const row of breakdown) {
+    const key = row.currency + row.type;
+    const names = grouped.get(key) ?? new Map<string, number>();
     const name = row.category || 'Sin categoría';
     names.set(name, (names.get(name) ?? 0) + Number(row.total));
-    grouped.set(row.currency, names);
+    grouped.set(key, names);
   }
   const currencies = [...units].sort().map((currency) => {
     const total = (mo: string, type: string) => totals.get(currency + mo + type) ?? 0;
+    const categories = (type: Breakdown['type']) =>
+      [...(grouped.get(currency + type) ?? [])]
+        .sort(([a, x], [b, y]) => y - x || a.localeCompare(b, 'es'))
+        .map(([category, sum]) => ({ category, total: fromCents(sum) }));
     const income = total(month, 'income');
     const expense = total(month, 'expense');
     return {
@@ -52,9 +62,8 @@ export function summarize<T extends Balance>(
         income: fromCents(total(mo, 'income')),
         expense: fromCents(total(mo, 'expense')),
       })),
-      categories: [...(grouped.get(currency) ?? [])]
-        .sort(([a, x], [b, y]) => y - x || a.localeCompare(b, 'es'))
-        .map(([category, sum]) => ({ category, total: fromCents(sum) })),
+      categories: categories('expense'),
+      incomeCategories: categories('income'),
     };
   });
   return { month, cutoff, currencies, accounts };

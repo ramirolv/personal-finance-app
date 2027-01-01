@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { expenseRoute } from '../transactions/expenseRoute';
+import TrendChart from './TrendChart.vue';
+import CategoryBreakdown from './CategoryBreakdown.vue';
+import ViewState from '../../shared/components/ViewState.vue';
 import AccountIcon from '../accounts/AccountIcon.vue';
 import { useUi } from '../../core/state/ui';
 import { useDrafts } from '../editor/drafts';
 import { useSettings } from '../../core/state/settings';
 import PickField from '../../shared/components/PickField.vue';
 import { computed, ref, watch } from 'vue';
-import { ArrowDownLeft, ArrowUpRight, ChevronRight } from '@lucide/vue';
-import { useCategories } from '../categories/categories';
+import { ArrowDownLeft, ArrowUpRight } from '@lucide/vue';
 import { useFinance } from '../../core/state/finance';
 import { api } from '../../core/http/api';
 import { balanceText, money, today, tone, type Account, type Summary } from '../../shared/types';
@@ -16,6 +17,7 @@ const drafts = useDrafts();
 const preferences = useSettings();
 const store = useFinance();
 const ui = useUi();
+const retry = ref(0);
 const month = ref(ui.summaryMonth || today().slice(0, 7)),
   currency = ref(ui.summaryCurrency || preferences.settings!.currency),
   accounts = ref<Account[]>([]),
@@ -24,7 +26,7 @@ const month = ref(ui.summaryMonth || today().slice(0, 7)),
   loading = ref(false),
   error = ref('');
 watch(
-  [month, () => store.revision],
+  [month, retry, () => store.revision],
   async (_, __, cleanup) => {
     let active = true;
     cleanup(() => (active = false));
@@ -53,21 +55,7 @@ watch(
   { immediate: true },
 );
 const data = computed(() => summaries.value.find((c) => c.currency === currency.value));
-const max = computed(() =>
-  Math.max(1, ...(data.value?.trend ?? []).flatMap((t) => [+t.income, +t.expense])),
-);
 const fmt = (v: string) => money(v, currency.value);
-const categories = useCategories();
-const spending = computed(() => {
-  const total = Number(data.value?.expense) || 1;
-  return (data.value?.categories ?? []).map((c) => ({
-    ...c,
-    percent: Math.round((100 * Number(c.total)) / total),
-    color:
-      categories.categories.find((x) => x.type === 'expense' && x.name === c.category)?.color ??
-      '#526b81',
-  }));
-});
 const current = computed(() => (month.value || today().slice(0, 7)) === today().slice(0, 7));
 const heading = computed(() => {
   if (current.value) return Number(data.value?.balance) < 0 ? 'Saldo de hoy' : 'Tienes hoy';
@@ -83,7 +71,14 @@ const owes = computed(() =>
     (a) => a.currency === currency.value && a.type === 'credit' && Number(a.balance) < 0,
   ),
 );
-const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { month: 'short' });
+function showBreakdown(kind: 'income' | 'expense') {
+  const panel = document.getElementById(kind + '-categories');
+  panel?.focus({ preventScroll: true });
+  panel?.scrollIntoView({
+    block: 'start',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+}
 </script>
 <template>
   <section>
@@ -98,8 +93,14 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
         :options="Object.fromEntries(summaries.map((c) => [c.currency, c.currency]))"
       />
     </div>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="loading" role="status">Actualizando…</p>
+    <ViewState
+      v-if="error || loading"
+      :error="error"
+      :loading="loading"
+      message="Actualizando resumen…"
+      retry
+      @retry="retry++"
+    />
     <template v-else-if="data">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="hero col-span-2 row-span-2">
@@ -108,12 +109,22 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
           }}</strong>
           <span v-if="owes" class="text-sm">Ya descontamos lo que debes en tarjetas</span>
         </div>
-        <div class="panel metric">
+        <button
+          type="button"
+          class="panel metric"
+          aria-controls="income-categories"
+          @click="showBreakdown('income')"
+        >
           <span><ArrowDownLeft />Ingresos</span><strong>{{ fmt(data.income) }}</strong>
-        </div>
-        <div class="panel metric">
+        </button>
+        <button
+          type="button"
+          class="panel metric"
+          aria-controls="expense-categories"
+          @click="showBreakdown('expense')"
+        >
           <span><ArrowUpRight />Gastos</span><strong>{{ fmt(data.expense) }}</strong>
-        </div>
+        </button>
         <div class="panel flex justify-between col-span-2">
           <span
             >{{ Number(data.net) < 0 ? 'Gastaste de más' : 'Te quedó' }}
@@ -121,81 +132,27 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
           ><b>{{ fmt(data.net.replace('-', '')) }}</b>
         </div>
       </div>
-      <article class="panel">
-        <h2>Mis cuentas</h2>
-        <RouterLink
-          :to="'/cuentas/' + a.id"
-          class="row"
-          v-for="a in accounts.filter((a) => a.currency === currency)"
-          :key="a.id"
-          ><AccountIcon :url="a.logoUrl" :type="a.type" :size="28" /><b>{{ a.name }}</b
-          ><strong class="ml-auto text-right" :class="tone(a.balance)">{{
-            balanceText(a.balance, a)
-          }}</strong></RouterLink
-        >
-        <p v-if="!accounts.some((a) => a.currency === currency)">
-          No hay cuentas activas en esta moneda.
-        </p>
-      </article>
-      <div class="grid gap-4 lg:grid-cols-2">
+      <div class="grid gap-4 lg:grid-cols-2 items-start">
+        <CategoryBreakdown type="expense" :summary="data" :cutoff="cutoff" />
+        <CategoryBreakdown type="income" :summary="data" :cutoff="cutoff" />
+      </div>
+      <div class="grid gap-4 lg:grid-cols-2 items-start">
+        <TrendChart :summary="data" @select="month = $event" />
         <article class="panel">
-          <h2>Últimos 6 meses</h2>
-          <small
-            ><span class="text-teal-600">●</span> Ingresos　<span class="text-orange-600">●</span>
-            Gastos</small
-          >
-          <div class="flex gap-2 my-4" aria-hidden="true">
-            <div class="flex-1 text-center" v-for="t in data.trend" :key="t.month">
-              <div class="bars">
-                <i :style="{ height: (100 * Number(t.income)) / max + '%' }" /><i
-                  :style="{ height: (100 * Number(t.expense)) / max + '%' }"
-                />
-              </div>
-              <small>{{ label(t.month) }}</small>
-            </div>
-          </div>
-          <details>
-            <summary>Ver tabla</summary>
-            <div class="overflow-auto">
-              <table class="w-full">
-                <thead>
-                  <tr>
-                    <th>Mes</th>
-                    <th>Ingresos</th>
-                    <th>Gastos</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="t in data.trend" :key="t.month">
-                    <td>{{ t.month }}</td>
-                    <td>{{ fmt(t.income) }}</td>
-                    <td>{{ fmt(t.expense) }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </article>
-        <article class="panel">
-          <h2>Gastos por categoría</h2>
-          <p v-if="!spending.length">Sin gastos este mes</p>
+          <h2>Mis cuentas</h2>
           <RouterLink
-            v-for="c in spending"
-            :key="c.category"
-            class="category-link"
-            :to="expenseRoute(c.category, currency, cutoff)"
+            :to="'/cuentas/' + a.id"
+            class="row"
+            v-for="a in accounts.filter((a) => a.currency === currency)"
+            :key="a.id"
+            ><AccountIcon :url="a.logoUrl" :type="a.type" :size="28" /><b>{{ a.name }}</b
+            ><strong class="ml-auto text-right" :class="tone(a.balance)">{{
+              balanceText(a.balance, a)
+            }}</strong></RouterLink
           >
-            <span class="grow min-w-0">
-              <span class="flex justify-between gap-2">
-                <span>{{ c.category }} <small class="inline">{{ c.percent || '<1' }} %</small></span>
-                <b>{{ fmt(c.total) }}</b>
-              </span>
-              <span class="meter block" aria-hidden="true">
-                <i :style="{ width: c.percent + '%', background: c.color }" />
-              </span>
-            </span>
-            <ChevronRight class="shrink-0" :size="18" aria-hidden="true" />
-          </RouterLink>
+          <p v-if="!accounts.some((a) => a.currency === currency)">
+            No hay cuentas activas en esta moneda.
+          </p>
         </article>
       </div>
     </template>
@@ -207,14 +164,24 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
 </template>
 
 <style scoped>
-.category-link {
-  width: 100%;
+.metric {
+  display: block;
   text-align: left;
-  padding: 12px 4px;
-  border-radius: 10px;
 }
-.category-link:hover,
-.category-link:focus-visible {
-  background: var(--wash);
+.metric:hover {
+  border-color: var(--accent);
+}
+@media (max-width: 460px) {
+  .heading {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .heading h1 {
+    width: 100%;
+  }
+  .heading :deep(.compact:first-of-type) {
+    margin-left: 0;
+    margin-right: auto;
+  }
 }
 </style>

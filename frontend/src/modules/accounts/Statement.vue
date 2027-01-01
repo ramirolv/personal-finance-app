@@ -2,9 +2,9 @@
 import AccountIcon from './AccountIcon.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ArrowLeft, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Scale } from '@lucide/vue';
-import { icons as categoryIcons } from '../categories/categoryIcons';
-import { useInfiniteScroll } from '../../shared/composables/useInfiniteScroll';
+import { ArrowLeft } from '@lucide/vue';
+import CategoryBadge from '../categories/CategoryBadge.vue';
+import ListFooter from '../../shared/components/ListFooter.vue';
 import { usePages } from '../../shared/composables/usePages';
 import { useAccounts } from './accounts';
 import { useCategories } from '../categories/categories';
@@ -20,12 +20,7 @@ const accounts = computed(() => new Map(store.accounts.map((a) => [a.id, a])));
 const account = computed(() => accounts.value.get(id.value));
 const categories = computed(() => new Map(categoryStore.categories.map((c) => [c.id, c])));
 const category = (e: Entry) => categories.value.get(e.categoryId ?? '');
-const icons = {
-  income: ArrowDownLeft,
-  expense: ArrowUpRight,
-  transfer: ArrowLeftRight,
-  adjustment: Scale,
-};
+
 
 const initial = ref('');
 const { items, more, loading, error, load, refresh, update, cancel } = usePages<Entry>(
@@ -45,7 +40,7 @@ watch(
   () => id.value && update(),
 );
 onUnmounted(cancel);
-const sentinel = useInfiniteScroll(load);
+
 
 const amount = (value: string) => money(value, account.value?.currency);
 const balance = (value: string) => balanceText(value, account.value);
@@ -83,9 +78,7 @@ const day = (date: string) =>
       <h2>Estado de cuenta</h2>
       <ul>
         <li v-for="e in items" :key="e.id" class="line">
-          <span class="badge" :style="{ background: category(e)?.color }"
-            ><component :is="categoryIcons[category(e)?.icon ?? ''] ?? icons[e.kind]"
-          /></span>
+          <CategoryBadge :category="category(e)" :kind="e.kind" />
           <div>
             <b>{{ title(e) }}</b>
             <small>{{ day(e.date) }}{{ e.date > today() ? ' · Fecha futura' : '' }}</small>
@@ -108,13 +101,12 @@ const day = (date: string) =>
           </small>
         </li>
       </ul>
-      <p v-if="error" role="alert">{{ error }} <button @click="load">Reintentar</button></p>
-      <p v-else-if="loading" role="status">Cargando estado de cuenta…</p>
-      <button v-else-if="more" ref="sentinel" class="w-full" @click="load">Cargar más</button>
-      <div v-else class="line opening">
-        <b>Saldo inicial</b
-        ><strong class="text-right" :class="tone(initial)">{{ balance(initial) }}</strong>
-      </div>
+      <ListFooter :error="error" :loading="loading" :more="more" message="Cargando estado de cuenta…" retry @load="load">
+        <div class="line opening">
+          <b>Saldo inicial</b>
+          <strong class="text-right" :class="tone(initial)">{{ balance(initial) }}</strong>
+        </div>
+      </ListFooter>
     </article>
   </section>
 </template>
