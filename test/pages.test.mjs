@@ -152,3 +152,19 @@ test('la copia local preserva el logo, rechaza enlaces inválidos y permite quit
   assert.equal(copy.accounts[0].logoUrl, logoUrl);
   assert.equal(change({ logoUrl: '' }).logoUrl, undefined);
 });
+
+test('el enlace de Resumen permite reconstruir el filtro sin estado previo', async () => {
+  const { createRouter, createMemoryHistory } = await import('vue-router');
+  const { expenseRoute, expenseFilters } = await vite.ssrLoadModule('/src/expenseRoute.ts');
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/movimientos', component: {} }],
+  });
+  for (const category of ['Transporte & viajes', 'Sin categoría', 'Café + pan #1']) {
+    const url = router.resolve(expenseRoute(category, 'USD', '2026-12-20')).fullPath;
+    assert.deepEqual(expenseFilters(router.resolve(url).query), {
+      category, currency: 'USD', type: 'expense', from: '2026-12-01', to: '2026-12-20',
+    });
+  }
+  assert.equal(expenseFilters(router.resolve('/movimientos').query), null);
+});

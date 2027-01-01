@@ -1,7 +1,6 @@
 <script setup lang="ts">
+import { expenseRoute } from '../expenseRoute';
 import AccountIcon from '../components/AccountIcon.vue';
-import { useRouter } from 'vue-router';
-import { useTransactions } from '../stores/transactions';
 import { useUi } from '../stores/ui';
 import { useDrafts } from '../stores/drafts';
 import { useSettings } from '../stores/settings';
@@ -16,8 +15,6 @@ import { balanceText, money, today, tone, type Account, type Summary } from '../
 const drafts = useDrafts();
 const preferences = useSettings();
 const store = useFinance();
-const router = useRouter();
-const transactions = useTransactions();
 const ui = useUi();
 const month = ref(ui.summaryMonth || today().slice(0, 7)),
   currency = ref(ui.summaryCurrency || preferences.settings!.currency),
@@ -71,19 +68,6 @@ const spending = computed(() => {
       '#526b81',
   }));
 });
-function showExpenses(category: string) {
-  ui.summaryMonth = cutoff.value.slice(0, 7);
-  ui.summaryCurrency = currency.value;
-  transactions.reset();
-  Object.assign(transactions.filters, {
-    category,
-    currency: currency.value,
-    type: 'expense',
-    from: ui.summaryMonth + '-01',
-    to: cutoff.value,
-  });
-  void router.push('/movimientos');
-}
 const current = computed(() => (month.value || today().slice(0, 7)) === today().slice(0, 7));
 const heading = computed(() => {
   if (current.value) return Number(data.value?.balance) < 0 ? 'Saldo de hoy' : 'Tienes hoy';
@@ -195,25 +179,23 @@ const label = (m: string) => new Date(m + '-15').toLocaleDateString('es-GT', { m
         <article class="panel">
           <h2>Gastos por categoría</h2>
           <p v-if="!spending.length">Sin gastos este mes</p>
-          <button
+          <RouterLink
             v-for="c in spending"
             :key="c.category"
-            type="button"
             class="category-link"
-            @click="showExpenses(c.category)"
+            :to="expenseRoute(c.category, currency, cutoff)"
           >
             <span class="grow min-w-0">
-            <span class="flex justify-between gap-2">
-              <span
-                >{{ c.category }} <small class="inline">{{ c.percent || '<1' }} %</small></span
-              ><b>{{ fmt(c.total) }}</b>
-            </span>
-            <span class="meter block" aria-hidden="true">
-              <i :style="{ width: c.percent + '%', background: c.color }" />
-            </span>
+              <span class="flex justify-between gap-2">
+                <span>{{ c.category }} <small class="inline">{{ c.percent || '<1' }} %</small></span>
+                <b>{{ fmt(c.total) }}</b>
+              </span>
+              <span class="meter block" aria-hidden="true">
+                <i :style="{ width: c.percent + '%', background: c.color }" />
+              </span>
             </span>
             <ChevronRight class="shrink-0" :size="18" aria-hidden="true" />
-          </button>
+          </RouterLink>
         </article>
       </div>
     </template>

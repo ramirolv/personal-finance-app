@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router';
+import { expenseFilters } from '../expenseRoute';
 import { useDrafts } from '../stores/drafts';
 import { useCategories } from '../stores/categories';
 import { useAccounts } from '../stores/accounts';
@@ -27,6 +29,23 @@ const accounts = computed(() => new Map(accountStore.accounts.map((a) => [a.id, 
 const icons = { income: ArrowDownLeft, expense: ArrowUpRight, transfer: ArrowLeftRight };
 const categories = computed(() => new Map(categoryStore.categories.map((c) => [c.id, c])));
 const category = (t: Tx) => categories.value.get(t.categoryId ?? '');
+const route = useRoute();
+watch(
+  () => route.query,
+  (query) => {
+    if (route.path !== '/movimientos') return;
+    const selected = expenseFilters(query);
+    if (!selected) {
+      if (filters.category) transactions.reset();
+      return;
+    }
+    transactions.reset();
+    Object.assign(filters, selected);
+    ui.summaryMonth = selected.from.slice(0, 7);
+    ui.summaryCurrency = selected.currency;
+  },
+  { immediate: true },
+);
 watch(filters, transactions.refresh, { immediate: true, deep: true });
 watch(() => store.revision, transactions.update);
 onUnmounted(transactions.cancel);
@@ -102,7 +121,7 @@ async function restore(t: Tx) {
           <b>{{ filters.category }} · {{ filters.currency }}</b>
           <small>Gastos · {{ filters.from || 'Inicio' }} – {{ filters.to || 'Sin límite' }}</small>
         </div>
-        <button type="button" @click="transactions.reset()">Quitar filtros</button>
+        <RouterLink to="/movimientos" replace>Quitar filtros</RouterLink>
       </div>
       <details>
         <summary>Filtrar movimientos</summary>
